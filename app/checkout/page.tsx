@@ -16,8 +16,8 @@ export default function CheckoutPage() {
   } = useStoreData();
 
   React.useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
-    const title = `চেকআউট — ${siteName}`;
+    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '');
+    const title = siteName ? `চেকআউট — ${siteName}` : 'চেকআউট';
     if (document.title !== title) {
       document.title = title;
     }

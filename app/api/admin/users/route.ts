@@ -13,7 +13,9 @@ export async function GET(req: NextRequest) {
   
   const usersWithStats = users.map((u: any) => ({
     ...u,
-    orders_count: DBManager.getOrdersByUserId(u.id).length
+    orders_count:
+      (DBManager.getOrdersByUserId(u.id) || []).length +
+      (DBManager.getPackageOrdersByUserId(u.id) || []).length
   }));
   
   return NextResponse.json(usersWithStats);

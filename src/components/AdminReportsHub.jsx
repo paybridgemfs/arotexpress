@@ -29,8 +29,31 @@ import {
   ChevronRight,
   ExternalLink
 } from 'lucide-react';
-import { toBengaliNumber, formatStockDisplay } from '../utils/bengali.js';
+import { toBengaliNumber, formatStockDisplay, normalizeOrderStatus, getOrderStatusBn } from '../utils/bengali.js';
 import { printElement } from '../utils/printHelper.js';
+
+function getBdDateStr(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function parseItemsJson(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export default function AdminReportsHub({
   orders = [],
@@ -91,7 +114,7 @@ export default function AdminReportsHub({
     
     printElement('printable-report-sheet', {
       type: isLandscape ? 'landscape' : 'a4',
-      title: `${reportTitleMap[selectedReportModal] || 'Report'}-${new Date().toISOString().slice(0, 10)}`
+      title: `${reportTitleMap[selectedReportModal] || 'Report'}-${getBdDateStr()}`
     });
   };
 
@@ -144,60 +167,55 @@ export default function AdminReportsHub({
     return 'সর্বকালের সামগ্রিক হিসাব (All Time)';
   }, [timeFilter, customStartDate, customEndDate]);
 
-  // Filter Orders based on Date and Source Filter
-  const filteredOrders = useMemo(() => {
-    const now = new Date();
-    return allOrdersList.filter((o) => {
-      // Source filter
-      if (orderSourceFilter === 'regular' && o.is_package_order) return false;
-      if (orderSourceFilter === 'package' && !o.is_package_order) return false;
+  // Shared Bangladesh-local date filter predicate
+  const matchesTimeFilter = useMemo(() => {
+    const todayStr = getBdDateStr(new Date());
+    const yDate = new Date();
+    yDate.setDate(yDate.getDate() - 1);
+    const yesterdayStr = getBdDateStr(yDate);
+    const past7Date = new Date();
+    past7Date.setDate(past7Date.getDate() - 6);
+    const past7Str = getBdDateStr(past7Date);
+    const past30Date = new Date();
+    past30Date.setDate(past30Date.getDate() - 29);
+    const past30Str = getBdDateStr(past30Date);
+    const currentMonthPrefix = todayStr.slice(0, 7);
 
-      if (!o.created_at) return true;
-      const orderDate = new Date(o.created_at);
+    return (o) => {
+      if (timeFilter === 'all') return true;
+      if (!o.created_at) return false;
+      const orderDateStr = getBdDateStr(o.created_at);
+      if (!orderDateStr) return false;
 
-      if (timeFilter === 'today') {
-        return orderDate.toDateString() === now.toDateString();
-      }
-      if (timeFilter === 'yesterday') {
-        const y = new Date();
-        y.setDate(y.getDate() - 1);
-        return orderDate.toDateString() === y.toDateString();
-      }
-      if (timeFilter === 'last_7_days') {
-        const past7 = new Date();
-        past7.setDate(past7.getDate() - 7);
-        return orderDate >= past7;
-      }
-      if (timeFilter === 'this_month') {
-        return (
-          orderDate.getMonth() === now.getMonth() &&
-          orderDate.getFullYear() === now.getFullYear()
-        );
-      }
-      if (timeFilter === 'last_30_days') {
-        const past30 = new Date();
-        past30.setDate(past30.getDate() - 30);
-        return orderDate >= past30;
-      }
+      if (timeFilter === 'today') return orderDateStr === todayStr;
+      if (timeFilter === 'yesterday') return orderDateStr === yesterdayStr;
+      if (timeFilter === 'last_7_days') return orderDateStr >= past7Str && orderDateStr <= todayStr;
+      if (timeFilter === 'this_month') return orderDateStr.slice(0, 7) === currentMonthPrefix;
+      if (timeFilter === 'last_30_days') return orderDateStr >= past30Str && orderDateStr <= todayStr;
       if (timeFilter === 'custom') {
-        if (customStartDate && new Date(o.created_at) < new Date(customStartDate)) return false;
-        if (customEndDate) {
-          const end = new Date(customEndDate);
-          end.setHours(23, 59, 59, 999);
-          if (new Date(o.created_at) > end) return false;
-        }
+        if (customStartDate && orderDateStr < customStartDate) return false;
+        if (customEndDate && orderDateStr > customEndDate) return false;
         return true;
       }
-      return true; // 'all'
+      return true;
+    };
+  }, [timeFilter, customStartDate, customEndDate]);
+
+  // Filter Orders based on Date and Source Filter
+  const filteredOrders = useMemo(() => {
+    return allOrdersList.filter((o) => {
+      if (orderSourceFilter === 'regular' && o.is_package_order) return false;
+      if (orderSourceFilter === 'package' && !o.is_package_order) return false;
+      return matchesTimeFilter(o);
     });
-  }, [allOrdersList, orderSourceFilter, timeFilter, customStartDate, customEndDate]);
+  }, [allOrdersList, orderSourceFilter, matchesTimeFilter]);
 
   // All Products Flattened List with Category info
   const allProductsList = useMemo(() => {
     const list = [];
     categories.forEach((cat) => {
       (cat.brands || []).forEach((brand) => {
-        const stockQty = Number(brand.stock !== undefined ? brand.stock : 100);
+        const stockQty = Number(brand.stock !== undefined && brand.stock !== null ? brand.stock : 0);
         const costPrice = Number(brand.cost_price || 0);
         const sellPrice = Number(brand.price || 0);
         const totalCostValuation = stockQty * costPrice;
@@ -209,7 +227,7 @@ export default function AdminReportsHub({
           categoryNameBn: cat.bn,
           categoryNameEn: cat.en,
           brandName: brand.name,
-          unit: brand.unit || 'কেজি',
+          unit: brand.unit || '',
           stock: stockQty,
           costPrice,
           sellPrice,
@@ -228,7 +246,7 @@ export default function AdminReportsHub({
   const salesSummaryData = useMemo(() => {
     let totalOrdersCount = filteredOrders.length;
     let deliveredOrders = filteredOrders.filter(
-      (o) => o.status === 'delivered' || o.status === 'ডেলিভার্ড'
+      (o) => normalizeOrderStatus(o.status) === 'delivered'
     );
     let totalSalesDelivered = deliveredOrders.reduce(
       (sum, o) => sum + (Number(o.total_amount) || 0),
@@ -242,12 +260,10 @@ export default function AdminReportsHub({
     let avgOrderValue =
       deliveredOrders.length > 0 ? totalSalesDelivered / deliveredOrders.length : 0;
 
-    // Grouping by Date for Daily Breakdown Table
+    // Grouping by Bangladesh local date for Daily Breakdown Table
     const dayMap = {};
     filteredOrders.forEach((o) => {
-      const dateKey = o.created_at
-        ? new Date(o.created_at).toISOString().split('T')[0]
-        : 'Unknown';
+      const dateKey = getBdDateStr(o.created_at) || 'Unknown';
       if (!dayMap[dateKey]) {
         dayMap[dateKey] = {
           date: dateKey,
@@ -259,11 +275,12 @@ export default function AdminReportsHub({
         };
       }
       dayMap[dateKey].totalOrders += 1;
-      if (o.status === 'delivered' || o.status === 'ডেলিভার্ড') {
+      const norm = normalizeOrderStatus(o.status);
+      if (norm === 'delivered') {
         dayMap[dateKey].deliveredOrders += 1;
         dayMap[dateKey].deliveredRevenue += Number(o.total_amount) || 0;
         dayMap[dateKey].deliveredDeliveryFee += Number(o.delivery_fee) || 0;
-      } else if (o.status === 'cancelled' || o.status === 'বাতিল') {
+      } else if (norm === 'cancelled') {
         dayMap[dateKey].cancelledOrders += 1;
       }
     });
@@ -276,16 +293,16 @@ export default function AdminReportsHub({
       totalOrdersCount,
       deliveredCount: deliveredOrders.length,
       cancelledCount: filteredOrders.filter(
-        (o) => o.status === 'cancelled' || o.status === 'বাতিল'
+        (o) => normalizeOrderStatus(o.status) === 'cancelled'
       ).length,
       pendingCount: filteredOrders.filter(
-        (o) => o.status === 'pending' || o.status === 'পেন্ডিং'
+        (o) => normalizeOrderStatus(o.status) === 'pending'
       ).length,
       processingCount: filteredOrders.filter(
-        (o) => o.status === 'processing' || o.status === 'প্রসেসিং'
+        (o) => normalizeOrderStatus(o.status) === 'processing'
       ).length,
       shippedCount: filteredOrders.filter(
-        (o) => o.status === 'shipped' || o.status === 'অন-ওয়ে'
+        (o) => normalizeOrderStatus(o.status) === 'shipped'
       ).length,
       totalSalesDelivered,
       totalDeliveryFees,
@@ -299,14 +316,7 @@ export default function AdminReportsHub({
   const orderStatusData = useMemo(() => {
     let list = filteredOrders;
     if (statusFilter !== 'all') {
-      list = list.filter((o) => {
-        if (statusFilter === 'pending') return o.status === 'pending' || o.status === 'পেন্ডিং';
-        if (statusFilter === 'processing') return o.status === 'processing' || o.status === 'প্রসেসিং';
-        if (statusFilter === 'shipped') return o.status === 'shipped' || o.status === 'অন-ওয়ে';
-        if (statusFilter === 'delivered') return o.status === 'delivered' || o.status === 'ডেলিভার্ড';
-        if (statusFilter === 'cancelled') return o.status === 'cancelled' || o.status === 'বাতিল';
-        return true;
-      });
+      list = list.filter((o) => normalizeOrderStatus(o.status) === statusFilter);
     }
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -334,7 +344,7 @@ export default function AdminReportsHub({
     filteredOrders.forEach((o) => {
       const rawMethod = (o.payment_method || 'cod').toLowerCase();
       let key = 'other';
-      if (rawMethod.includes('cod') || rawMethod.includes('ক্যাশ')) key = 'cod';
+      if (rawMethod.includes('cod') || rawMethod.includes('cash') || rawMethod.includes('ক্যাশ')) key = 'cod';
       else if (rawMethod.includes('bkash') || rawMethod.includes('বিকাশ')) key = 'bkash';
       else if (rawMethod.includes('nagad') || rawMethod.includes('নগদ')) key = 'nagad';
       else if (rawMethod.includes('rocket') || rawMethod.includes('রকেট')) key = 'rocket';
@@ -342,7 +352,7 @@ export default function AdminReportsHub({
       const amount = Number(o.total_amount) || 0;
       stats[key].count += 1;
       stats[key].amount += amount;
-      if (o.status === 'delivered' || o.status === 'ডেলিভার্ড') {
+      if (normalizeOrderStatus(o.status) === 'delivered') {
         stats[key].deliveredAmount += amount;
       }
       stats[key].orders.push(o);
@@ -421,10 +431,10 @@ export default function AdminReportsHub({
     });
 
     filteredOrders.forEach((o) => {
-      if (o.status !== 'cancelled' && o.status !== 'বাতিল') {
-        (o.items_json || []).forEach((item) => {
-          const catName = item.catBn || 'সাধারণ';
-          const brand = item.brand;
+      if (normalizeOrderStatus(o.status) !== 'cancelled') {
+        parseItemsJson(o.items_json || o.items).forEach((item) => {
+          const catName = item.catBn || (o.is_package_order ? 'প্যাকেজ বক্স' : 'সাধারণ');
+          const brand = item.product_name || item.brand || item.name || 'পণ্য';
           const key = `${catName}_${brand}`;
 
           if (!productStats[key]) {
@@ -433,7 +443,7 @@ export default function AdminReportsHub({
               brandName: brand,
               unit: item.unit || 'কেজি',
               currentStock: 0,
-              sellingPrice: item.price || 0,
+              sellingPrice: Number(item.final_price ?? item.price ?? item.unit_price) || 0,
               costPrice: 0,
               qtySold: 0,
               totalSalesRevenue: 0,
@@ -441,8 +451,8 @@ export default function AdminReportsHub({
             };
           }
 
-          const qty = Number(item.qty) || 0;
-          const price = Number(item.price) || 0;
+          const qty = Number(item.qty ?? item.quantity) || 0;
+          const price = Number(item.final_price ?? item.price ?? item.unit_price) || 0;
           productStats[key].qtySold += qty;
           productStats[key].totalSalesRevenue += qty * price;
           productStats[key].totalOrdersCount += 1;
@@ -481,7 +491,7 @@ export default function AdminReportsHub({
       }
 
       custMap[phone].totalOrders += 1;
-      if (o.status === 'delivered' || o.status === 'ডেলিভার্ড') {
+      if (normalizeOrderStatus(o.status) === 'delivered') {
         custMap[phone].deliveredOrders += 1;
         custMap[phone].totalSpent += Number(o.total_amount) || 0;
       }
@@ -510,7 +520,7 @@ export default function AdminReportsHub({
       }
 
       areaMap[area].totalOrders += 1;
-      if (o.status === 'delivered' || o.status === 'ডেলিভার্ড') {
+      if (normalizeOrderStatus(o.status) === 'delivered') {
         areaMap[area].deliveredOrders += 1;
         areaMap[area].totalRevenue += Number(o.total_amount) || 0;
         areaMap[area].totalDeliveryFees += Number(o.delivery_fee) || 0;
@@ -520,7 +530,7 @@ export default function AdminReportsHub({
     return Object.values(areaMap).sort((a, b) => b.totalRevenue - a.totalRevenue);
   }, [filteredOrders]);
 
-  // Combine all riders from deliveryRiders prop and any assigned in orders
+  // Combine all riders from deliveryRiders prop and any assigned in regular or package orders
   const allAvailableRiders = useMemo(() => {
     const map = new Map();
     (deliveryRiders || []).forEach((r) => {
@@ -528,29 +538,29 @@ export default function AdminReportsHub({
         id: String(r.id),
         name: r.name,
         phone: r.phone,
-        vehicle: r.vehicle || 'মোটরসাইকেল',
+        vehicle: r.vehicle || '',
         area: r.area || ''
       });
     });
-    (orders || []).forEach((o) => {
+    (allOrdersList || []).forEach((o) => {
       if (o.delivery_rider_id && !map.has(String(o.delivery_rider_id))) {
         map.set(String(o.delivery_rider_id), {
           id: String(o.delivery_rider_id),
           name: o.delivery_rider_name || `রাইডার #${o.delivery_rider_id}`,
           phone: o.delivery_rider_phone || '',
-          vehicle: o.delivery_rider_vehicle || 'মোটরসাইকেল',
+          vehicle: o.delivery_rider_vehicle || '',
           area: o.delivery_area || ''
         });
       }
     });
     return Array.from(map.values());
-  }, [deliveryRiders, orders]);
+  }, [deliveryRiders, allOrdersList]);
 
   // 8. DELIVERY MAN RUN-SHEET / MANIFEST
-  // CRITICAL REQUIREMENT: Only include orders with status 'shipped' (or 'অন-ওয়ে') because delivery man only has shipped orders!
+  // CRITICAL REQUIREMENT: Only include orders with status 'shipped' (or Bengali equivalents) because delivery man only has shipped orders!
   const deliveryManifestData = useMemo(() => {
     let shippedList = allOrdersList.filter(
-      (o) => o.status === 'shipped' || o.status === 'অন-ওয়ে'
+      (o) => normalizeOrderStatus(o.status) === 'shipped'
     );
     if (manifestRiderId) {
       shippedList = shippedList.filter((o) => String(o.delivery_rider_id) === String(manifestRiderId));
@@ -569,18 +579,11 @@ export default function AdminReportsHub({
     return shippedList;
   }, [allOrdersList, searchTerm, manifestRiderId]);
 
-  // 12. PACKAGE ORDERS DATA FOR REPORT
+  // 12. PACKAGE ORDERS DATA FOR REPORT (respects active date filter)
   const packageOrdersData = useMemo(() => {
-    let list = allOrdersList.filter((o) => o.is_package_order);
+    let list = allOrdersList.filter((o) => o.is_package_order && matchesTimeFilter(o));
     if (statusFilter !== 'all') {
-      list = list.filter((o) => {
-        if (statusFilter === 'pending') return o.status === 'pending' || o.status === 'পেন্ডিং';
-        if (statusFilter === 'processing') return o.status === 'processing' || o.status === 'প্রসেসিং';
-        if (statusFilter === 'shipped') return o.status === 'shipped' || o.status === 'অন-ওয়ে';
-        if (statusFilter === 'delivered') return o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন';
-        if (statusFilter === 'cancelled') return o.status === 'cancelled' || o.status === 'বাতিল';
-        return true;
-      });
+      list = list.filter((o) => normalizeOrderStatus(o.status) === statusFilter);
     }
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
@@ -594,16 +597,13 @@ export default function AdminReportsHub({
       );
     }
     return list;
-  }, [allOrdersList, statusFilter, searchTerm]);
+  }, [allOrdersList, matchesTimeFilter, statusFilter, searchTerm]);
 
   // Store metadata for print header
-  const siteName = settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline =
-    settings?.site_tagline ||
-    settings?.header_subtitle ||
-    'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার';
-  const siteAddress = settings?.site_address || settings?.footer_address || 'ঢাকা, বাংলাদেশ';
-  const siteHelpline = settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
+  const siteName = settings?.site_name || '';
+  const siteTagline = settings?.site_tagline || settings?.header_subtitle || '';
+  const siteAddress = settings?.site_address || settings?.footer_address || '';
+  const siteHelpline = settings?.site_helpline || '';
   const logoImageUrl = settings?.logo_image_url || '';
 
   const reportConfigs = [
@@ -616,7 +616,7 @@ export default function AdminReportsHub({
       icon: Truck,
       color: '#B45309',
       bgColor: '#FEF3C7',
-      badge: `${toBengaliNumber(allOrdersList.filter(o => o.status === 'shipped' || o.status === 'অন-ওয়ে').length)} টি অন-ওয়ে অর্ডার`,
+      badge: `${toBengaliNumber(allOrdersList.filter(o => normalizeOrderStatus(o.status) === 'shipped').length)} টি অন-ওয়ে অর্ডার`,
       badgeColor: '#B45309',
       highlight: true
     },
@@ -830,7 +830,7 @@ export default function AdminReportsHub({
               <div>
                 <div style={{ fontSize: '11px', color: '#92400E', fontWeight: 700 }}>ডেলিভারির জন্য প্রস্তুত (Shipped)</div>
                 <div style={{ fontSize: '16px', fontWeight: 800, color: '#B45309' }} className="mono">
-                  {toBengaliNumber(allOrdersList.filter(o => o.status === 'shipped' || o.status === 'অন-ওয়ে').length)} টি পার্সেল
+                  {toBengaliNumber(allOrdersList.filter(o => normalizeOrderStatus(o.status) === 'shipped').length)} টি পার্সেল
                 </div>
               </div>
             </div>
@@ -850,7 +850,7 @@ export default function AdminReportsHub({
               <div>
                 <div style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>মোট সম্পন্ন ডেলিভারি</div>
                 <div style={{ fontSize: '16px', fontWeight: 800, color: '#15803D' }} className="mono">
-                  {toBengaliNumber(allOrdersList.filter(o => o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন').length)} টি
+                  {toBengaliNumber(allOrdersList.filter(o => normalizeOrderStatus(o.status) === 'delivered').length)} টি
                 </div>
               </div>
             </div>
@@ -1328,6 +1328,32 @@ export default function AdminReportsHub({
                     >
                       সব
                     </button>
+                    <button
+                      onClick={() => setTimeFilter('custom')}
+                      className={`admin-btn ${timeFilter === 'custom' ? 'primary' : 'secondary'}`}
+                      style={{ padding: '3px 8px', fontSize: '11.5px' }}
+                    >
+                      কাস্টম
+                    </button>
+                    {timeFilter === 'custom' && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginLeft: '4px' }}>
+                        <input
+                          type="date"
+                          value={customStartDate}
+                          onChange={(e) => setCustomStartDate(e.target.value)}
+                          style={{ padding: '2px 6px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--ink)', background: '#fff' }}
+                          title="শুরুর তারিখ"
+                        />
+                        <span style={{ fontSize: '11px' }}>থেকে</span>
+                        <input
+                          type="date"
+                          value={customEndDate}
+                          onChange={(e) => setCustomEndDate(e.target.value)}
+                          style={{ padding: '2px 6px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--ink)', background: '#fff' }}
+                          title="শেষের তারিখ"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1473,7 +1499,7 @@ export default function AdminReportsHub({
                         {reportTitleMap[selectedReportModal] || 'ব্যবসায়িক রিপোর্ট'}
                       </span>
                       <span style={{ fontSize: '11px', color: '#666' }}>
-                        নথি আইডি: <strong className="mono">RPT-{selectedReportModal.toUpperCase()}-{new Date().toISOString().slice(0, 10)}</strong>
+                        নথি আইডি: <strong className="mono">RPT-{selectedReportModal.toUpperCase()}-{getBdDateStr()}</strong>
                       </span>
                     </div>
                   </div>
@@ -1563,13 +1589,13 @@ export default function AdminReportsHub({
                             <div>
                               <span style={{ color: '#475569', fontSize: '11px', display: 'block', fontWeight: 600 }}>যানবাহন:</span>
                               <strong style={{ fontSize: '13px', color: '#0f172a' }}>
-                                {selectedRider ? (selectedRider.vehicle || 'মোটরসাইকেল') : 'মোটরসাইকেল / ভ্যান'}
+                                {selectedRider ? (selectedRider.vehicle || '') : ''}
                               </strong>
                             </div>
                             <div>
                               <span style={{ color: '#475569', fontSize: '11px', display: 'block', fontWeight: 600 }}>ডেলিভারি রুট / এলাকা:</span>
                               <strong style={{ fontSize: '12px', color: '#0f172a' }}>
-                                {selectedRider?.area ? selectedRider.area : (routeAreas || 'ঢাকা সিটি')}
+                                {selectedRider?.area ? selectedRider.area : (routeAreas || '')}
                               </strong>
                             </div>
                             <div>
@@ -1637,11 +1663,14 @@ export default function AdminReportsHub({
                                     )}
                                   </td>
                                   <td style={{ padding: '6px 8px', fontSize: '10.5px' }}>
-                                    {(ord.items_json || []).map((it, i) => (
-                                      <div key={i}>
-                                        • {it.catBn} ({it.brand}) - {toBengaliNumber(it.qty)} {it.unit || 'কেজি'}
-                                      </div>
-                                    ))}
+                                    {parseItemsJson(ord.items_json || ord.items).map((it, i) => {
+                                      const itemName = it.product_name || it.brand || it.name || 'পণ্য';
+                                      return (
+                                        <div key={i}>
+                                          • {it.catBn ? `${it.catBn} (${itemName})` : itemName} - {toBengaliNumber(it.qty ?? it.quantity ?? 1)} {it.unit || 'কেজি'}
+                                        </div>
+                                      );
+                                    })}
                                   </td>
                                   <td style={{ padding: '6px 8px', textAlign: 'right', fontWeight: 800 }} className="mono">
                                     {isCod ? (
@@ -1869,20 +1898,20 @@ export default function AdminReportsHub({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       background:
-                                        ord.status === 'delivered' || ord.status === 'ডেলিভার্ড'
+                                        normalizeOrderStatus(ord.status) === 'delivered'
                                           ? '#dcfce7'
-                                          : ord.status === 'cancelled' || ord.status === 'বাতিল'
+                                          : normalizeOrderStatus(ord.status) === 'cancelled'
                                           ? '#fee2e2'
                                           : '#fef9c3',
                                       color:
-                                        ord.status === 'delivered' || ord.status === 'ডেলিভার্ড'
+                                        normalizeOrderStatus(ord.status) === 'delivered'
                                           ? '#166534'
-                                          : ord.status === 'cancelled' || ord.status === 'বাতিল'
+                                          : normalizeOrderStatus(ord.status) === 'cancelled'
                                           ? '#991b1b'
                                           : '#854d0e'
                                     }}
                                   >
-                                    {ord.status}
+                                    {getOrderStatusBn(ord.status)}
                                   </span>
                                 </td>
                                 <td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }} className="mono">
@@ -1954,11 +1983,14 @@ export default function AdminReportsHub({
                                 </td>
                                 <td style={{ padding: '6px' }}>
                                   <div style={{ fontWeight: 700, color: '#9F1239' }}>{ord.package_name || 'স্পেশাল প্যাকেজ'}</div>
-                                  {ord.items && Array.isArray(ord.items) && ord.items.length > 0 && (
-                                    <div style={{ fontSize: '10px', color: '#666' }}>
-                                      {ord.items.map(it => `${it.name || it.product_name} (${it.quantity || 1} ${it.unit || 'টি'})`).join(', ')}
-                                    </div>
-                                  )}
+                                  {(() => {
+                                    const pkgItems = parseItemsJson(ord.items_json || ord.items);
+                                    return pkgItems.length > 0 ? (
+                                      <div style={{ fontSize: '10px', color: '#666' }}>
+                                        {pkgItems.map(it => `${it.product_name || it.brand || it.name || 'পণ্য'} (${toBengaliNumber(it.qty ?? it.quantity ?? 1)} ${it.unit || 'টি'})`).join(', ')}
+                                      </div>
+                                    ) : null;
+                                  })()}
                                 </td>
                                 <td style={{ padding: '6px' }}>
                                   <div style={{ fontWeight: 600 }}>{ord.customer_name}</div>
@@ -1974,8 +2006,8 @@ export default function AdminReportsHub({
                                 </td>
                                 <td style={{ padding: '6px', textAlign: 'center', textTransform: 'uppercase', fontSize: '10px' }}>
                                   <span style={{ fontWeight: 700 }}>{ord.payment_method || 'COD'}</span>
-                                  {ord.payment_trxid && (
-                                    <div className="mono" style={{ fontSize: '9px', color: '#555' }}>Trx: {ord.payment_trxid}</div>
+                                  {(ord.trx_id || ord.payment_trxid) && (
+                                    <div className="mono" style={{ fontSize: '9px', color: '#555' }}>Trx: {ord.trx_id || ord.payment_trxid}</div>
                                   )}
                                 </td>
                                 <td style={{ padding: '6px', textAlign: 'center' }}>
@@ -1987,20 +2019,20 @@ export default function AdminReportsHub({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       background:
-                                        ord.status === 'delivered' || ord.status === 'ডেলিভার্ড' || ord.status === 'সম্পন্ন'
+                                        normalizeOrderStatus(ord.status) === 'delivered'
                                           ? '#dcfce7'
-                                          : ord.status === 'cancelled' || ord.status === 'বাতিল'
+                                          : normalizeOrderStatus(ord.status) === 'cancelled'
                                           ? '#fee2e2'
                                           : '#fef9c3',
                                       color:
-                                        ord.status === 'delivered' || ord.status === 'ডেলিভার্ড' || ord.status === 'সম্পন্ন'
+                                        normalizeOrderStatus(ord.status) === 'delivered'
                                           ? '#166534'
-                                          : ord.status === 'cancelled' || ord.status === 'বাতিল'
+                                          : normalizeOrderStatus(ord.status) === 'cancelled'
                                           ? '#991b1b'
                                           : '#854d0e'
                                     }}
                                   >
-                                    {ord.status}
+                                    {getOrderStatusBn(ord.status)}
                                   </span>
                                 </td>
                                 <td style={{ padding: '6px', textAlign: 'right', fontWeight: 700, color: '#9F1239' }} className="mono">

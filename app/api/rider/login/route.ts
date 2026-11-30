@@ -2,16 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDB } from '@/app/lib/db';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { checkRateLimit } from '@/app/lib/rateLimit';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arot_express_secret_key_2026';
+import { checkLoginRateLimit, recordLoginFailure, resetLoginRateLimit } from '@/app/lib/rateLimit';
+import { getJwtSecret } from '@/app/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
-    const rateCheck = checkRateLimit(req, 'rider_login', 5, 60 * 1000);
-    if (!rateCheck.allowed) {
+    const blockCheck = checkLoginRateLimit(req, 'rider_login');
+    if (blockCheck.blocked) {
       return NextResponse.json(
-        { error: `অনেক বেশি ব্যর্থ চেষ্টা করা হয়েছে। দয়া করে ${rateCheck.resetInSeconds} সেকেন্ড অপেক্ষা করুন।` },
+        { error: `বারবার ভুল তথ্য দেওয়ার কারণে আপনার আইপি (IP) থেকে ১৫ মিনিটের জন্য লগইন সাময়িকভাবে ব্লক করা হয়েছে। দয়া করে ${blockCheck.minutesLeft} মিনিট পরে চেষ্টা করুন।` },
         { status: 429 }
       );
     }
@@ -24,6 +23,7 @@ export async function POST(req: NextRequest) {
     const DBManager = await getDB();
     const rider = DBManager.findRiderByPhone(phone.trim());
     if (!rider) {
+      recordLoginFailure(req, 'rider_login');
       return NextResponse.json({ error: 'রাইডার খুঁজে পাওয়া যায়নি' }, { status: 401 });
     }
 
@@ -33,12 +33,15 @@ export async function POST(req: NextRequest) {
 
     const isMatch = await bcrypt.compare(password.trim(), rider.password_hash);
     if (!isMatch) {
+      recordLoginFailure(req, 'rider_login');
       return NextResponse.json({ error: 'ভুল পাসওয়ার্ড! সঠিক পাসওয়ার্ড দিয়ে আবার চেষ্টা করুন।' }, { status: 401 });
     }
 
+    resetLoginRateLimit(req, 'rider_login');
+
     const token = jwt.sign(
       { id: rider.id, name: rider.name, phone: rider.phone, role: 'rider' },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: '30d' }
     );
 

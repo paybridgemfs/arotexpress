@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useCart } from '../context/CartContext.jsx';
 import { toBengaliNumber } from '../utils/bengali.js';
 import { getPaymentMethodLogo, COD_SVG } from '../utils/paymentLogos.js';
+import { copyToClipboard } from '../utils/clipboard.js';
 
 export default function CheckoutView({
   onBackToShop,
@@ -108,11 +109,10 @@ export default function CheckoutView({
   const [copiedNumber, setCopiedNumber] = useState(false);
 
   const [deliveryAreas, setDeliveryAreas] = useState(propDeliveryAreas || []);
-  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState(propDefaultDeliveryFee || 60);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState(propDefaultDeliveryFee || 0);
 
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const [verificationErrorModal, setVerificationErrorModal] = useState(null);
 
   // Fetch delivery areas if not passed or to keep up to date
   useEffect(() => {
@@ -236,8 +236,13 @@ export default function CheckoutView({
         if (!res.ok) throw new Error(data.error || 'প্যাকেজ অর্ডার করতে সমস্যা হয়েছে');
 
         if (typeof window !== 'undefined') {
-          sessionStorage.removeItem('package_order_data');
-          sessionStorage.setItem('arot_last_placed_order', JSON.stringify(data));
+          try {
+            sessionStorage.removeItem('package_order_data');
+            localStorage.removeItem('arot_active_package_order');
+            localStorage.removeItem('arot_package_box_quantities');
+            sessionStorage.setItem('arot_last_placed_order', JSON.stringify(data));
+            window.dispatchEvent(new Event('arot_package_cleared'));
+          } catch (e) {}
         }
         showToast('আপনার প্যাকেজ অর্ডার সফল হয়েছে!');
         onOrderSuccess(data);
@@ -289,15 +294,9 @@ export default function CheckoutView({
         if (typeof window !== 'undefined') {
           sessionStorage.setItem('arot_last_placed_order', JSON.stringify(data));
         }
-        if (isPackageOrder) {
-          localStorage.removeItem('arot_package_box_quantities');
-          window.dispatchEvent(new Event('arot_package_cleared'));
-        }
       } catch (e) {}
 
-      if (!isPackageOrder) {
-        clearCart();
-      }
+      clearCart();
       showToast('আপনার অর্ডার সফলভাবে সম্পন্ন হয়েছে!');
       onOrderSuccess(data);
     } catch (err) {
@@ -415,8 +414,13 @@ export default function CheckoutView({
           return;
         }
 
-        // 2. Fatal Error: ALREADY_VERIFIED or AMOUNT_MISMATCH
-        if (data.code === 'ALREADY_VERIFIED' || data.code === 'AMOUNT_MISMATCH') {
+        // 2. Fatal / Config Error: ALREADY_VERIFIED, AMOUNT_MISMATCH, or AUTO_VERIFY_DISABLED
+        if (
+          data.code === 'ALREADY_VERIFIED' ||
+          data.code === 'AMOUNT_MISMATCH' ||
+          data.code === 'AUTO_VERIFY_DISABLED' ||
+          data.code === 'VERIFIER_NOT_CONFIGURED'
+        ) {
           setSessionErrorMsg(data.message || 'পেমেন্ট যাচাইয়ের সময় অসঙ্গতি পাওয়া গেছে');
         } else {
           setSessionErrorMsg(null);
@@ -471,6 +475,7 @@ export default function CheckoutView({
             sender_number: customerSenderNumber.trim(),
             trx_id: verifiedTrxId,
             payment_verified: true,
+            verification_token: verifiedResponse.verification_token || null,
             verified_payment_data: verifiedData,
             items: packageOrderData.items,
             subtotal: packageRegularTotal,
@@ -484,8 +489,13 @@ export default function CheckoutView({
         if (!res.ok) throw new Error(orderData.error || 'প্যাকেজ অর্ডার কনফার্মেশনে সমস্যা হয়েছে');
 
         if (typeof window !== 'undefined') {
-          sessionStorage.removeItem('package_order_data');
-          sessionStorage.setItem('arot_last_placed_order', JSON.stringify(orderData));
+          try {
+            sessionStorage.removeItem('package_order_data');
+            localStorage.removeItem('arot_active_package_order');
+            localStorage.removeItem('arot_package_box_quantities');
+            sessionStorage.setItem('arot_last_placed_order', JSON.stringify(orderData));
+            window.dispatchEvent(new Event('arot_package_cleared'));
+          } catch (e) {}
         }
 
         setIsCountdownSessionOpen(false);
@@ -524,6 +534,7 @@ export default function CheckoutView({
           sender_number: customerSenderNumber.trim(),
           trx_id: verifiedTrxId,
           payment_verified: true,
+          verification_token: verifiedResponse.verification_token || null,
           verified_payment_data: verifiedData,
           items,
           subtotal,
@@ -573,12 +584,16 @@ export default function CheckoutView({
     return `${toBengaliNumber(pad(mins))}:${toBengaliNumber(pad(secs))}`;
   };
 
-  const handleCopyReceiverNumber = (num) => {
+  const handleCopyReceiverNumber = async (num) => {
     if (!num) return;
-    navigator.clipboard.writeText(num);
-    setCopiedNumber(true);
-    showToast(`নম্বর কপি করা হয়েছে: ${num}`);
-    setTimeout(() => setCopiedNumber(false), 2500);
+    const ok = await copyToClipboard(num);
+    if (ok) {
+      setCopiedNumber(true);
+      showToast(`নম্বর কপি করা হয়েছে: ${num}`);
+      setTimeout(() => setCopiedNumber(false), 2500);
+    } else {
+      showToast('নম্বর কপি করা যায়নি, অনুগ্রহ করে ম্যানুয়ালি কপি করুন');
+    }
   };
 
   // Order Summary renderer placed below Payment Method and above Payment/Order Button
@@ -1510,32 +1525,20 @@ export default function CheckoutView({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {propSettings?.logo_image_url ? (
+                  {propSettings?.logo_image_url && (
                     <img
                       src={propSettings.logo_image_url}
-                      alt={propSettings?.site_name || 'Logo'}
+                      alt={propSettings?.site_name || ''}
                       style={{ height: '22px', maxWidth: '80px', objectFit: 'contain' }}
                       onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     />
-                  ) : (
-                    <div
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '6px',
-                        background: 'rgba(255,255,255,0.2)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                    >
-                      <Sparkles size={13} />
-                    </div>
                   )}
                   <div>
-                    <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: '#ffffff', lineHeight: 1.2 }}>
-                      {propSettings?.site_name || propSettings?.logo_text_bn || 'আড়ৎ এক্সপ্রেস'}
-                    </h4>
+                    {(propSettings?.site_name || propSettings?.logo_text_bn) && (
+                      <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: '#ffffff', lineHeight: 1.2 }}>
+                        {propSettings?.site_name || propSettings?.logo_text_bn}
+                      </h4>
+                    )}
                     <span style={{ fontSize: '10px', opacity: 0.9 }}>নিরাপদ পেমেন্ট সেশন</span>
                   </div>
                 </div>
@@ -1848,113 +1851,6 @@ export default function CheckoutView({
         )}
       </AnimatePresence>
 
-      {/* Verification Failure Details Modal */}
-      <AnimatePresence>
-        {verificationErrorModal && (
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(15, 23, 42, 0.65)',
-              backdropFilter: 'blur(4px)',
-              zIndex: 9999,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px'
-            }}
-            onClick={() => setVerificationErrorModal(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={{ duration: 0.2 }}
-              style={{
-                background: '#ffffff',
-                border: '1.5px solid #ef4444',
-                borderRadius: '16px',
-                maxWidth: '520px',
-                width: '100%',
-                overflow: 'hidden',
-                boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1)'
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div
-                style={{
-                  background: '#fef2f2',
-                  padding: '20px 24px',
-                  borderBottom: '1px solid #fee2e2',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '14px'
-                }}
-              >
-                <div
-                  style={{
-                    background: '#fee2e2',
-                    color: '#dc2626',
-                    padding: '10px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0
-                  }}
-                >
-                  <ShieldAlert size={26} />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#991b1b' }}>
-                      পেমেন্ট যাচাইকরণ ব্যর্থ হয়েছে
-                    </h3>
-                  </div>
-                  <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#b91c1c' }}>
-                    {verificationErrorModal.message}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVerificationErrorModal(null)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#991b1b',
-                    cursor: 'pointer',
-                    padding: '4px'
-                  }}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div style={{ padding: '20px 24px', display: 'flex', justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  onClick={() => setVerificationErrorModal(null)}
-                  style={{
-                    background: 'var(--primary)',
-                    color: '#ffffff',
-                    border: 'none',
-                    padding: '10px 20px',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ঠিক আছে
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }

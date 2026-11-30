@@ -29,7 +29,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const rVeh = rider_vehicle !== undefined ? rider_vehicle : delivery_rider_vehicle;
 
   const riderInfo = {
-    rider_id: rId !== undefined ? (rId ? Number(rId) : undefined) : undefined,
+    rider_id: rId !== undefined ? (rId === null || rId === '' ? null : Number(rId)) : undefined,
     rider_name: rName !== undefined ? rName : undefined,
     rider_phone: rPhone !== undefined ? rPhone : undefined,
     rider_vehicle: rVeh !== undefined ? rVeh : undefined,

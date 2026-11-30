@@ -1,8 +1,16 @@
 import { DBManager } from '../../server/db';
+import { signHmacToken, verifyHmacToken } from './auth';
 
-const CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '946784607418-chm082t91m0grdpi8s632tl10mcnj7la.apps.googleusercontent.com';
-const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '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';
 const FOLDER_NAME = 'ArotExpress Photos';
+
+function getGoogleOAuthCredentials() {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) {
+    throw new Error('GOOGLE_CLIENT_ID এবং GOOGLE_CLIENT_SECRET এনভায়রনমেন্ট ভেরিয়েবল কনফিগার করা নেই।');
+  }
+  return { clientId, clientSecret };
+}
 
 export function formatBytes(bytes: number, decimals = 2): string {
   if (!bytes || bytes <= 0) return '0 B';
@@ -14,19 +22,14 @@ export function formatBytes(bytes: number, decimals = 2): string {
 }
 
 export function getRedirectUri(req?: Request): string {
-  // Priority 1: APP_URL (Custom standard app URL)
   if (process.env.APP_URL) {
     const clean = process.env.APP_URL.replace(/\/+$/, '');
     return `${clean}/api/gdrive/callback`;
   }
-
-  // Priority 2: NEXT_PUBLIC_APP_URL
   if (process.env.NEXT_PUBLIC_APP_URL) {
     const clean = process.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, '');
     return `${clean}/api/gdrive/callback`;
   }
-
-  // Priority 3: From incoming Request headers
   if (req) {
     const proto = req.headers.get('x-forwarded-proto') || 'https';
     const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
@@ -34,27 +37,25 @@ export function getRedirectUri(req?: Request): string {
       return `${proto}://${host}/api/gdrive/callback`;
     }
   }
-
-  return 'https://arotexpress.onrender.com/api/gdrive/callback';
+  return '';
 }
 
 export function sanitizeDriveFileName(rawName?: string, defaultPrefix = 'arot_image', mimeType = 'image/jpeg'): string {
   let ext = '.jpg';
-  if (mimeType.includes('png')) ext = '.png';
-  else if (mimeType.includes('webp')) ext = '.webp';
-  else if (mimeType.includes('gif')) ext = '.gif';
-  else if (mimeType.includes('svg')) ext = '.svg';
-  else if (mimeType.includes('ico') || mimeType.includes('icon') || (rawName && rawName.toLowerCase().includes('favicon'))) ext = '.ico';
+  const lowerMime = (mimeType || '').toLowerCase();
+  if (lowerMime.includes('png')) ext = '.png';
+  else if (lowerMime.includes('webp')) ext = '.webp';
+  else if (lowerMime.includes('gif')) ext = '.gif';
+  else if (lowerMime.includes('svg')) ext = '.svg';
+  else if (lowerMime.includes('ico') || lowerMime.includes('icon')) ext = '.ico';
 
   let clean = (rawName || '').trim();
-  // Strip existing file extension if user/caller included one
   clean = clean.replace(/\.(jpg|jpeg|png|webp|gif|svg|ico)$/i, '').trim();
 
   if (!clean) {
     clean = `${defaultPrefix}_${Date.now()}`;
   }
 
-  // Sanitize illegal filesystem characters while strictly preserving Unicode (Bangla, English, Spaces, Parentheses, etc.)
   clean = clean.replace(/[/\\?%*:|"<>]/g, '_').trim();
 
   if (clean.toLowerCase().endsWith(ext.toLowerCase())) {
@@ -65,30 +66,42 @@ export function sanitizeDriveFileName(rawName?: string, defaultPrefix = 'arot_im
 }
 
 export function getAuthUrl(redirectUri: string): string {
+  const { clientId } = getGoogleOAuthCredentials();
   const scopes = [
     'https://www.googleapis.com/auth/drive.file',
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/userinfo.email'
   ].join(' ');
 
+  const signedState = signHmacToken({ purpose: 'gdrive_oauth', redirectUri }, 600);
+
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
+    client_id: clientId,
     redirect_uri: redirectUri,
     response_type: 'code',
     scope: scopes,
     access_type: 'offline',
     prompt: 'consent',
-    state: encodeURIComponent(redirectUri)
+    state: signedState
   });
 
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
+export function verifyOAuthState(stateToken: string | null): { redirectUri: string } | null {
+  const verified = verifyHmacToken<{ purpose?: string; redirectUri?: string }>(stateToken);
+  if (!verified || verified.purpose !== 'gdrive_oauth' || !verified.redirectUri) {
+    return null;
+  }
+  return { redirectUri: verified.redirectUri };
+}
+
 export async function exchangeCodeForTokens(code: string, redirectUri: string) {
+  const { clientId, clientSecret } = getGoogleOAuthCredentials();
   const params = new URLSearchParams({
     code,
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+    client_id: clientId,
+    client_secret: clientSecret,
     redirect_uri: redirectUri,
     grant_type: 'authorization_code'
   });
@@ -115,10 +128,11 @@ export async function refreshAccessToken(refreshToken: string) {
   if (!refreshToken) {
     throw new Error('কোনো রিফ্রেশ টোকেন পাওয়া যায়নি');
   }
+  const { clientId, clientSecret } = getGoogleOAuthCredentials();
 
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+    client_id: clientId,
+    client_secret: clientSecret,
     refresh_token: refreshToken,
     grant_type: 'refresh_token'
   });
@@ -322,32 +336,95 @@ export function extractDriveFileId(fileIdOrUrl: string): string | null {
   if (!fileIdOrUrl || typeof fileIdOrUrl !== 'string') return null;
   const clean = fileIdOrUrl.trim();
 
-  // Pattern: gdrive:FILE_ID
   if (clean.startsWith('gdrive:')) {
     return clean.replace('gdrive:', '').trim();
   }
 
-  // Pattern: https://lh3.googleusercontent.com/d/FILE_ID
+  const proxyMatch = clean.match(/\/api\/gdrive\/image\/([a-zA-Z0-9_-]+)/);
+  if (proxyMatch && proxyMatch[1]) {
+    return proxyMatch[1];
+  }
+
   const lh3Match = clean.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
   if (lh3Match && lh3Match[1]) {
     return lh3Match[1];
   }
 
-  // Pattern: id=FILE_ID
   const idParamMatch = clean.match(/[?&]id=([a-zA-Z0-9_-]+)/);
   if (idParamMatch && idParamMatch[1]) {
     return idParamMatch[1];
   }
 
-  // Pattern: /file/d/FILE_ID
   const fileDMatch = clean.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
   if (fileDMatch && fileDMatch[1]) {
     return fileDMatch[1];
   }
 
-  // If it's a plain alphanumeric ID (standard drive ID length is usually 25-45 characters)
-  if (/^[a-zA-Z0-9_-]{20,50}$/.test(clean)) {
+  if (/^[a-zA-Z0-9_-]{20,60}$/.test(clean)) {
     return clean;
+  }
+
+  return null;
+}
+
+export async function fetchDriveImageBytes(fileId: string): Promise<{ buffer: ArrayBuffer; contentType: string } | null> {
+  if (!fileId || !/^[a-zA-Z0-9_-]{10,80}$/.test(fileId)) {
+    return null;
+  }
+
+  const isValidImageContentType = (ct: string) => {
+    const lower = ct.toLowerCase();
+    return (
+      lower.startsWith('image/') ||
+      lower.includes('octet-stream')
+    ) && !lower.includes('text/html');
+  };
+
+  // 1. Try fast Google CDN link (no Referer) — works for files with anyone-with-link permission inside restricted folders
+  try {
+    const cdnRes = await fetch(`https://lh3.googleusercontent.com/d/${fileId}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; ArotExpressImageProxy/1.0)',
+        Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'
+      },
+      redirect: 'follow',
+      cache: 'no-store'
+    });
+    const ct = cdnRes.headers.get('content-type') || '';
+    if (cdnRes.ok && isValidImageContentType(ct)) {
+      const buffer = await cdnRes.arrayBuffer();
+      if (buffer.byteLength > 0) {
+        return {
+          buffer,
+          contentType: ct.startsWith('image/') ? ct : 'image/png'
+        };
+      }
+    }
+  } catch {
+    // Fall through to authenticated Google Drive API
+  }
+
+  // 2. Fallback: Authenticated Google Drive API alt=media — works even if the file AND folder are fully restricted
+  try {
+    const session = await getValidDriveSession();
+    const apiRes = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`
+      },
+      cache: 'no-store'
+    });
+    const ct = apiRes.headers.get('content-type') || '';
+    if (apiRes.ok && isValidImageContentType(ct)) {
+      const buffer = await apiRes.arrayBuffer();
+      if (buffer.byteLength > 0) {
+        return {
+          buffer,
+          contentType: ct.startsWith('image/') ? ct : 'image/png'
+        };
+      }
+    }
+  } catch {
+    // Ignore if Drive session is unavailable
   }
 
   return null;
@@ -402,12 +479,11 @@ export async function getDriveAccountStats() {
     const session = await getValidDriveSession();
     const accessToken = session.accessToken;
 
-    // 1. Fetch user info & storage quota
     const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota,user', {
       headers: { Authorization: `Bearer ${accessToken}` }
     });
 
-    let storageTotal = 15 * 1024 * 1024 * 1024; // Default 15 GB
+    let storageTotal = 0;
     let storageUsed = 0;
     let userEmail = config.account_email || '';
     let userName = config.account_name || '';
@@ -416,7 +492,7 @@ export async function getDriveAccountStats() {
     if (aboutRes.ok) {
       const aboutData = await aboutRes.json();
       if (aboutData.storageQuota) {
-        storageTotal = Number(aboutData.storageQuota.limit) || storageTotal;
+        storageTotal = Number(aboutData.storageQuota.limit) || 0;
         storageUsed = Number(aboutData.storageQuota.usage) || 0;
       }
       if (aboutData.user) {
@@ -429,17 +505,24 @@ export async function getDriveAccountStats() {
     const storageFree = Math.max(0, storageTotal - storageUsed);
     const percentage = storageTotal > 0 ? Math.min(100, (storageUsed / storageTotal) * 100) : 0;
 
-    // 2. Count images in ArotExpress folder
+    // Count all images in ArotExpress folder using pagination (handles >1000 files)
     let folderImageCount = 0;
     if (session.folderId) {
       const q = encodeURIComponent(`'${session.folderId}' in parents and trashed = false`);
-      const filesRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=files(id)`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      if (filesRes.ok) {
+      let pageToken: string | undefined = undefined;
+      let pages = 0;
+      do {
+        const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+        const filesRes = await fetch(
+          `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=nextPageToken,files(id)${tokenParam}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        if (!filesRes.ok) break;
         const filesData = await filesRes.json();
-        folderImageCount = filesData.files ? filesData.files.length : 0;
-      }
+        folderImageCount += Array.isArray(filesData.files) ? filesData.files.length : 0;
+        pageToken = filesData.nextPageToken;
+        pages += 1;
+      } while (pageToken && pages < 20);
     }
 
     return {
@@ -468,9 +551,9 @@ export async function getDriveAccountStats() {
       storage_total_bytes: 0,
       storage_used_bytes: 0,
       storage_free_bytes: 0,
-      storage_total_formatted: '15 GB',
-      storage_used_formatted: '0 GB',
-      storage_free_formatted: '15 GB',
+      storage_total_formatted: '',
+      storage_used_formatted: '',
+      storage_free_formatted: '',
       storage_percentage: 0,
       folder_image_count: 0,
       folder_name: FOLDER_NAME,

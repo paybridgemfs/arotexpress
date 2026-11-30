@@ -20,7 +20,17 @@ export async function GET(req: NextRequest) {
     options.search = searchParam;
   }
 
-  const products = DBManager.getAllProducts(options);
+  const authResult = await authenticateToken(req);
+  const isAdmin = !authResult.error && (authResult.user as any)?.role === 'admin';
+
+  const rawProducts = DBManager.getAllProducts(options);
+  const products = isAdmin
+    ? rawProducts
+    : rawProducts.map((p: any) => {
+        const { cost_price, image_delete_url, ...safeProduct } = p || {};
+        return safeProduct;
+      });
+
   return NextResponse.json({
     success: true,
     count: products.length,

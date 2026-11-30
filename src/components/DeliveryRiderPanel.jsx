@@ -2,7 +2,6 @@
 import { useRouter, usePathname } from 'next/navigation';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import ProtectedRoute from './ProtectedRoute.jsx';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -26,7 +25,12 @@ import {
 import { useCart } from '../context/CartContext.jsx';
 import { useStoreData } from '../context/StoreDataContext.tsx';
 import { useConfirm } from '../context/ConfirmContext.jsx';
-import { toBengaliNumber } from '../utils/bengali.js';
+import { toBengaliNumber, normalizeOrderStatus } from '../utils/bengali.js';
+
+function isCodPayment(method) {
+  const m = String(method || '').toLowerCase();
+  return !m || m.includes('cod') || m.includes('cash') || m.includes('ক্যাশ');
+}
 import DeliveryRiderDashboard from './DeliveryRiderDashboard.jsx';
 import DeliveryRiderOrders from './DeliveryRiderOrders.jsx';
 import DeliveryRiderReports from './DeliveryRiderReports.jsx';
@@ -77,6 +81,7 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
   const activeTab = parts[2] && parts[2] !== '' ? parts[2] : 'dashboard';
   const setActiveTab = (tab) => { navigate(`/delivery-man/${tab}`); }; // 'dashboard' | 'orders' | 'reports' | 'profile'
   const [orderFilterTab, setOrderFilterTab] = useState('active');
+  const [focusedOrderSearch, setFocusedOrderSearch] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState(null);
@@ -84,10 +89,10 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
 
   // Synchronize document title reactively for Rider panel and each sidebar item
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
+    const siteName = settings && settings.site_name ? settings.site_name.trim() : '';
 
     if (!riderToken) {
-      const loginTitle = `ডেলিভারি ম্যান লগইন — ${siteName}`;
+      const loginTitle = siteName ? `ডেলিভারি ম্যান লগইন — ${siteName}` : 'ডেলিভারি ম্যান লগইন';
       if (document.title !== loginTitle) {
         document.title = loginTitle;
       }
@@ -95,7 +100,7 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
     }
 
     const itemTitle = RIDER_TAB_TITLES[activeTab] || 'ডেলিভারি ম্যান প্যানেল';
-    const fullTitle = `${itemTitle} — ${siteName}`;
+    const fullTitle = siteName ? `${itemTitle} — ${siteName}` : itemTitle;
     if (document.title !== fullTitle) {
       document.title = fullTitle;
     }
@@ -219,9 +224,9 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
 
   // Quick mark delivered
   const handleQuickMarkDelivered = async (order) => {
-    const isCOD = !order.payment_method || order.payment_method.toLowerCase().includes('cash') || order.payment_method.includes('ক্যাশ');
+    const isCOD = isCodPayment(order.payment_method);
     const note = isCOD ? `নগদ ৳${toBengaliNumber(order.total_amount)} গ্রহণ করা হয়েছে।` : 'পণ্য হস্তান্তর সম্পন্ন।';
-    await handleUpdateOrderStatus(order.id, 'delivered', note, order.is_package || order.is_package_order);
+    await handleUpdateOrderStatus(order.id, 'delivered', note, order.is_package || order.is_package_order || order.order_type === 'package');
   };
 
   // Update Profile
@@ -268,7 +273,6 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
   // =========================================================================
   if (!riderToken || !rider) {
     return (
-      <ProtectedRoute isAllowed={!!riderToken} redirectPath="/delivery-man">
       <div
         className="admin-login-wrap"
         style={{
@@ -379,7 +383,6 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
           </div>
         </motion.div>
       </div>
-      </ProtectedRoute>
     );
   }
 
@@ -542,10 +545,16 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
               stats={stats}
               onNavigateTab={(tab, filter) => {
                 if (filter) setOrderFilterTab(filter);
+                setFocusedOrderSearch('');
                 setActiveTab(tab);
                 window.scrollTo(0, 0);
               }}
-              onOpenOrderModal={(order) => { setActiveTab('orders'); }}
+              onOpenOrderModal={(order) => {
+                setOrderFilterTab('all');
+                setFocusedOrderSearch(order?.order_code || (order?.id ? String(order.id) : ''));
+                setActiveTab('orders');
+                window.scrollTo(0, 0);
+              }}
               onQuickMarkDelivered={handleQuickMarkDelivered}
             />
           )}
@@ -554,6 +563,7 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
             <DeliveryRiderOrders
               orders={orders}
               initialTab={orderFilterTab}
+              initialSearch={focusedOrderSearch}
               onTabChange={(t) => setOrderFilterTab(t)}
               onUpdateStatus={handleUpdateOrderStatus}
               onOpenReceipt={(order) => setReceiptOrder(order)}
@@ -599,27 +609,33 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
         >
           <ShoppingBag size={20} />
           <span>অর্ডার</span>
-          {orders.filter(o => o.status !== 'delivered' && o.status !== 'ডেলিভার্ড' && o.status !== 'cancelled' && o.status !== 'বাতিল').length > 0 && (
-            <span
-              style={{
-                position: 'absolute',
-                top: '2px',
-                right: 'calc(50% - 16px)',
-                background: '#eab308',
-                color: '#ffffff',
-                fontSize: '10px',
-                fontWeight: 800,
-                width: '16px',
-                height: '16px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              {toBengaliNumber(orders.filter(o => o.status !== 'delivered' && o.status !== 'ডেলিভার্ড' && o.status !== 'cancelled' && o.status !== 'বাতিল').length)}
-            </span>
-          )}
+          {(() => {
+            const activeBadgeCount = orders.filter((o) => {
+              const norm = normalizeOrderStatus(o.status);
+              return norm !== 'delivered' && norm !== 'cancelled';
+            }).length;
+            return activeBadgeCount > 0 ? (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '2px',
+                  right: 'calc(50% - 16px)',
+                  background: '#eab308',
+                  color: '#ffffff',
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  width: '16px',
+                  height: '16px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {toBengaliNumber(activeBadgeCount)}
+              </span>
+            ) : null;
+          })()}
         </button>
 
         <button
@@ -645,6 +661,7 @@ export default function DeliveryRiderPanel({ onNavigateHome }) {
       {receiptOrder && (
         <PosReceiptModal
           order={receiptOrder}
+          settings={settings}
           onClose={() => setReceiptOrder(null)}
         />
       )}

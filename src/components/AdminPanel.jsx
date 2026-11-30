@@ -80,8 +80,8 @@ import ImageUploadInput from './ImageUploadInput.jsx';
 import { uploadImage, deleteImage } from '../utils/upload.js';
 import { updateAppMeta } from '../utils/meta.js';
 
-// Low stock threshold constant (< 5)
-const LOW_STOCK_THRESHOLD = 5;
+// Low stock threshold constant (<= 10, aligned with LowStockBanner & AdminReportsHub)
+const LOW_STOCK_THRESHOLD = 10;
 
 const ADMIN_TAB_TITLES = {
   dashboard: 'অ্যাডমিন প্যানেল',
@@ -182,7 +182,7 @@ export default function AdminPanel({ onNavigateHome }) {
   const [groups, setGroups] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [deliveryAreas, setDeliveryAreas] = useState([]);
-  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState(60);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState(0);
   const [settings, setSettings] = useState(null);
   const [usersList, setUsersList] = useState([]);
   const [packageProducts, setPackageProducts] = useState([]);
@@ -191,10 +191,10 @@ export default function AdminPanel({ onNavigateHome }) {
 
   // Synchronize document title reactively for Admin Panel and every sidebar item
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || (storeContext?.settings?.site_name?.trim()) || 'আড়ৎ এক্সপ্রেস (Arot Express)';
+    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || (storeContext?.settings?.site_name?.trim()) || '';
     
     if (!adminToken) {
-      const loginTitle = `অ্যাডমিন লগইন — ${siteName}`;
+      const loginTitle = siteName ? `অ্যাডমিন লগইন — ${siteName}` : 'অ্যাডমিন লগইন';
       if (document.title !== loginTitle) {
         document.title = loginTitle;
       }
@@ -202,7 +202,7 @@ export default function AdminPanel({ onNavigateHome }) {
     }
 
     const itemTitle = ADMIN_TAB_TITLES[adminTab] || 'অ্যাডমিন প্যানেল';
-    const fullTitle = `${itemTitle} — ${siteName}`;
+    const fullTitle = siteName ? `${itemTitle} — ${siteName}` : itemTitle;
     if (document.title !== fullTitle) {
       document.title = fullTitle;
     }
@@ -211,7 +211,7 @@ export default function AdminPanel({ onNavigateHome }) {
   // Modals / Edit states for Categories & Brands
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const [newCatData, setNewCatData] = useState({ en: '', bn: '', icon: '', group: 'staples' });
+  const [newCatData, setNewCatData] = useState({ en: '', bn: '', icon: '', group: '' });
   const [catImageFile, setCatImageFile] = useState(null);
   const [catImagePreview, setCatImagePreview] = useState(null);
   const [savingCategory, setSavingCategory] = useState(false);
@@ -219,7 +219,7 @@ export default function AdminPanel({ onNavigateHome }) {
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [selectedCatForBrand, setSelectedCatForBrand] = useState(null);
   const [editingBrand, setEditingBrand] = useState(null);
-  const [brandForm, setBrandForm] = useState({ name: '', unit: 'প্রতি কেজি', price: '', cost_price: '', image: '', stock: 100, force_stock_out: false });
+  const [brandForm, setBrandForm] = useState({ name: '', unit: '', price: '', cost_price: '', image: '', stock: 0, force_stock_out: false });
   const [brandImageFile, setBrandImageFile] = useState(null);
   const [brandImagePreview, setBrandImagePreview] = useState(null);
   const [savingBrand, setSavingBrand] = useState(false);
@@ -242,7 +242,7 @@ export default function AdminPanel({ onNavigateHome }) {
     let count = 0;
     categories.forEach((c) => {
       c.brands?.forEach((b) => {
-        if (!b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock < LOW_STOCK_THRESHOLD) {
+        if (!b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock <= LOW_STOCK_THRESHOLD) {
           count++;
         }
       });
@@ -586,19 +586,23 @@ export default function AdminPanel({ onNavigateHome }) {
     }
   };
 
-  const handlePackageOrderAssignRider = async (orderId, riderId) => {
+  const handlePackageOrderAssignRider = async (orderId, riderId, deliveryNote) => {
     try {
+      const payload = { riderId, rider_id: riderId };
+      if (deliveryNote !== undefined) {
+        payload.delivery_note = deliveryNote;
+      }
       const res = await fetch(`/api/package-orders/${orderId}/rider`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminToken}`
         },
-        body: JSON.stringify({ riderId, rider_id: riderId })
+        body: JSON.stringify(payload)
       });
       if (res.ok) {
         const updated = await res.json();
-        setPackageOrders(packageOrders.map((o) => (o.id === orderId ? (typeof updated === 'object' && updated.id ? updated : { ...o, delivery_rider_id: riderId }) : o)));
+        setPackageOrders(packageOrders.map((o) => (o.id === orderId ? (typeof updated === 'object' && updated.id ? updated : { ...o, delivery_rider_id: riderId, ...(deliveryNote !== undefined ? { delivery_note: deliveryNote } : {}) }) : o)));
         showToast('রাইডার সফলভাবে নির্ধারণ করা হয়েছে');
         fetchAllData();
       }
@@ -627,7 +631,7 @@ export default function AdminPanel({ onNavigateHome }) {
   const handleOpenAddBrand = (cat) => {
     setSelectedCatForBrand(cat);
     setEditingBrand(null);
-    setBrandForm({ name: '', unit: 'প্রতি কেজি', price: '', cost_price: '', image: '', stock: 100, force_stock_out: false });
+    setBrandForm({ name: '', unit: '', price: '', cost_price: '', image: '', stock: 0, force_stock_out: false });
     setBrandImageFile(null);
     setBrandImagePreview(null);
     setProductModalOpen(true);
@@ -638,11 +642,11 @@ export default function AdminPanel({ onNavigateHome }) {
     setEditingBrand(b);
     setBrandForm({
       name: b.name,
-      unit: b.unit,
+      unit: b.unit || '',
       price: String(b.price),
       cost_price: b.cost_price !== undefined ? String(b.cost_price) : '',
       image: b.image || '',
-      stock: b.stock ?? 100,
+      stock: b.stock ?? 0,
       force_stock_out: b.force_stock_out ?? false
     });
     setBrandImageFile(null);
@@ -695,7 +699,7 @@ export default function AdminPanel({ onNavigateHome }) {
         }
         setCategoryModalOpen(false);
         setEditingCategory(null);
-        setNewCatData({ en: '', bn: '', icon: '', group: 'staples' });
+        setNewCatData({ en: '', bn: '', icon: '', group: '' });
         setCatImageFile(null);
         setCatImagePreview(null);
       } else {
@@ -803,7 +807,7 @@ export default function AdminPanel({ onNavigateHome }) {
           setProductModalOpen(false);
           setSelectedCatForBrand(null);
           setEditingBrand(null);
-          setBrandForm({ name: '', unit: 'প্রতি কেজি', price: '', cost_price: '', image: '', stock: 100, force_stock_out: false });
+          setBrandForm({ name: '', unit: '', price: '', cost_price: '', image: '', stock: 0, force_stock_out: false });
           setBrandImageFile(null);
           setBrandImagePreview(null);
         } else {
@@ -836,7 +840,7 @@ export default function AdminPanel({ onNavigateHome }) {
           setProductModalOpen(false);
           setSelectedCatForBrand(null);
           setEditingBrand(null);
-          setBrandForm({ name: '', unit: 'প্রতি কেজি', price: '', cost_price: '', image: '', stock: 100, force_stock_out: false });
+          setBrandForm({ name: '', unit: '', price: '', cost_price: '', image: '', stock: 0, force_stock_out: false });
           setBrandImageFile(null);
           setBrandImagePreview(null);
         } else {
@@ -900,7 +904,7 @@ export default function AdminPanel({ onNavigateHome }) {
       brandId: brand.id,
       brandName: brand.name,
       unit: brand.unit,
-      stock: brand.stock ?? 100,
+      stock: brand.stock ?? 0,
       force_stock_out: brand.force_stock_out ?? false
     });
   };
@@ -1104,7 +1108,14 @@ export default function AdminPanel({ onNavigateHome }) {
   };
 
   const handleDeletePaymentMethod = async (payment) => {
-    if (!window.confirm(`আপনি কি নিশ্চিত যে আপনি '${payment.name_bn}' পেমেন্ট মেথডটি ডিলিট করতে চান?`)) return;
+    const ok = await confirm({
+      title: 'পেমেন্ট মেথড মুছুন',
+      message: `আপনি কি নিশ্চিত যে আপনি '${payment.name_bn}' পেমেন্ট মেথডটি ডিলিট করতে চান?`,
+      confirmText: 'মুছে ফেলুন',
+      cancelText: 'বাতিল',
+      type: 'danger'
+    });
+    if (!ok) return;
     try {
       const targetId = payment.id !== undefined ? payment.id : payment.code;
       const res = await fetch(`/api/payment-methods/${targetId}`, {
@@ -1375,7 +1386,7 @@ export default function AdminPanel({ onNavigateHome }) {
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Lock size={18} />
-            <span>{(settings?.site_name || storeContext?.settings?.site_name || 'আড়ৎ এক্সপ্রেস')} — অ্যাডমিন লগইন</span>
+            <span>{(settings?.site_name || storeContext?.settings?.site_name) ? `${settings?.site_name || storeContext?.settings?.site_name} — অ্যাডমিন লগইন` : 'অ্যাডমিন লগইন'}</span>
           </h3>
           <button
             type="button"
@@ -1494,7 +1505,7 @@ export default function AdminPanel({ onNavigateHome }) {
                           {cs.device_name || `${cs.browser} on ${cs.os}`}
                         </div>
                         <div style={{ fontSize: '11px', color: '#64748B' }}>
-                          IP: {cs.ip_address} • {cs.location || 'Dhaka, BD'}
+                          {cs.ip_address ? `IP: ${cs.ip_address}` : ''}{cs.ip_address && cs.location ? ' • ' : ''}{cs.location || ''}
                         </div>
                       </div>
                     </div>
@@ -1578,7 +1589,7 @@ export default function AdminPanel({ onNavigateHome }) {
             <div style={{ position: 'relative', width: '160px', height: '44px' }}>
               <Image
                 src={settings?.logo_image_url || storeContext?.settings?.logo_image_url}
-                alt={settings?.site_name || storeContext?.settings?.site_name || 'লোগো'}
+                alt={settings?.site_name || storeContext?.settings?.site_name || ''}
                 fill
                 sizes="160px"
                 referrerPolicy="no-referrer"
@@ -1590,9 +1601,8 @@ export default function AdminPanel({ onNavigateHome }) {
             </div>
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div className="stamp" style={{ width: '40px', height: '40px', fontSize: '14px', flexShrink: 0 }}>AE</div>
               <div>
-                <div style={{ fontWeight: 700, fontSize: '15px' }}>{settings?.site_name || storeContext?.settings?.site_name || 'আড়ৎ অ্যাডমিন'}</div>
+                <div style={{ fontWeight: 700, fontSize: '15px' }}>{settings?.site_name || storeContext?.settings?.site_name || ''}</div>
                 <div style={{ fontSize: '11.5px', color: 'var(--green-dim)' }}>ম্যানেজমেন্ট কন্ট্রোল</div>
               </div>
             </div>
@@ -1845,6 +1855,7 @@ export default function AdminPanel({ onNavigateHome }) {
             {adminTab === 'dashboard' && (
               <AdminDashboard
                 orders={orders}
+                packageOrders={packageOrders}
                 categories={categories}
                 usersList={usersList}
                 onNavigateTab={(tab) => setAdminTab(tab)}
@@ -2065,7 +2076,7 @@ export default function AdminPanel({ onNavigateHome }) {
                       }}
                     >
                       <option value="all">সকল স্টক অবস্থা</option>
-                      <option value="low">⚠️ স্বল্প মজুত (&lt; {toBengaliNumber(LOW_STOCK_THRESHOLD)}) ({toBengaliNumber(lowStockCount)})</option>
+                      <option value="low">⚠️ স্বল্প মজুত (&le; {toBengaliNumber(LOW_STOCK_THRESHOLD)}) ({toBengaliNumber(lowStockCount)})</option>
                       <option value="out">❌ স্টক শেষ / আউট ({toBengaliNumber(outOfStockCount)})</option>
                       <option value="in">✅ পর্যাপ্ত মজুত</option>
                     </select>
@@ -2118,13 +2129,13 @@ export default function AdminPanel({ onNavigateHome }) {
 
                 const hasMatchingBrand = cat.brands?.some((b) => {
                   if (adminStockFilter === 'low') {
-                    const isLow = !b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock < LOW_STOCK_THRESHOLD;
+                    const isLow = !b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock <= LOW_STOCK_THRESHOLD;
                     if (!isLow) return false;
                   } else if (adminStockFilter === 'out') {
                     const isOut = b.force_stock_out || b.stock === 0;
                     if (!isOut) return false;
                   } else if (adminStockFilter === 'in') {
-                    const isIn = !b.force_stock_out && (b.stock === undefined || b.stock >= LOW_STOCK_THRESHOLD);
+                    const isIn = !b.force_stock_out && (b.stock === undefined || b.stock > LOW_STOCK_THRESHOLD);
                     if (!isIn) return false;
                   }
                   if (!query) return true;
@@ -2166,13 +2177,13 @@ export default function AdminPanel({ onNavigateHome }) {
                     const groupObj = groups.find((g) => g.key === cat.group);
                     const matchingBrands = cat.brands?.filter((b) => {
                       if (adminStockFilter === 'low') {
-                        const isLow = !b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock < LOW_STOCK_THRESHOLD;
+                        const isLow = !b.force_stock_out && b.stock !== undefined && b.stock > 0 && b.stock <= LOW_STOCK_THRESHOLD;
                         if (!isLow) return false;
                       } else if (adminStockFilter === 'out') {
                         const isOut = b.force_stock_out || b.stock === 0;
                         if (!isOut) return false;
                       } else if (adminStockFilter === 'in') {
-                        const isIn = !b.force_stock_out && (b.stock === undefined || b.stock >= LOW_STOCK_THRESHOLD);
+                        const isIn = !b.force_stock_out && (b.stock === undefined || b.stock > LOW_STOCK_THRESHOLD);
                         if (!isIn) return false;
                       }
                       if (!query) return true;
@@ -2263,11 +2274,11 @@ export default function AdminPanel({ onNavigateHome }) {
                                 <tbody>
                                   {matchingBrands.map((b, idx) => {
                                     const isOutOfStock = b.force_stock_out || b.stock === 0;
-                                    const isLowStock = !isOutOfStock && b.stock !== undefined && b.stock < LOW_STOCK_THRESHOLD;
+                                    const isLowStock = !isOutOfStock && b.stock !== undefined && b.stock <= LOW_STOCK_THRESHOLD;
                                     const rowClass = isOutOfStock ? 'admin-row-out-of-stock' : isLowStock ? 'admin-row-low-stock' : '';
 
                                     return (
-                                      <tr key={b.name} className={rowClass}>
+                                      <tr key={b.id || `${cat.id}-${b.name}-${idx}`} className={rowClass}>
                                         <td className="mono" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '12px' }}>
                                           {toBengaliNumber(idx + 1)}
                                         </td>
@@ -2297,9 +2308,9 @@ export default function AdminPanel({ onNavigateHome }) {
                                                     <span>স্টক আউট</span>
                                                   </span>
                                                 ) : isLowStock ? (
-                                                  <span className="admin-stock-warning-badge" title={`সতর্কতা: মজুত ৫ টির কম রয়েছে (${toBengaliNumber(b.stock)} ${b.unit || ''})`}>
+                                                  <span className="admin-stock-warning-badge" title={`সতর্কতা: মজুত ${toBengaliNumber(LOW_STOCK_THRESHOLD)} টির কম বা সমান রয়েছে (${toBengaliNumber(b.stock)} ${b.unit || ''})`}>
                                                     <AlertTriangle size={11} color="#b45309" />
-                                                    <span>স্বল্প স্টক (&lt;{toBengaliNumber(LOW_STOCK_THRESHOLD)})</span>
+                                                    <span>স্বল্প স্টক (&le;{toBengaliNumber(LOW_STOCK_THRESHOLD)})</span>
                                                   </span>
                                                 ) : null}
                                               </div>
@@ -2335,7 +2346,7 @@ export default function AdminPanel({ onNavigateHome }) {
                                               isOutOfStock ? 'out-of-stock' : isLowStock ? 'low-stock' : 'in-stock'
                                             }`}
                                             onClick={() => handleOpenStockModal(cat.id, b)}
-                                            title={`স্টক পরিবর্তন করুন ${isLowStock ? `(সতর্কতা: স্টক < ${LOW_STOCK_THRESHOLD})` : ''}`}
+                                            title={`স্টক পরিবর্তন করুন ${isLowStock ? `(সতর্কতা: স্টক ≤ ${LOW_STOCK_THRESHOLD})` : ''}`}
                                           >
                                             {isOutOfStock ? (
                                               <X size={13} />
@@ -2347,7 +2358,7 @@ export default function AdminPanel({ onNavigateHome }) {
                                             <span>
                                               {isOutOfStock
                                                 ? (b.force_stock_out ? 'স্টক নেই (Force)' : 'স্টক শেষ')
-                                                : `${formatStockDisplay(b.stock ?? 100, b.unit)} ${isLowStock ? '(স্বল্প)' : 'মজুত'}`}
+                                                : `${formatStockDisplay(b.stock ?? 0, b.unit)} ${isLowStock ? '(স্বল্প)' : 'মজুত'}`}
                                             </span>
                                           </button>
                                         </td>
@@ -2392,10 +2403,10 @@ export default function AdminPanel({ onNavigateHome }) {
                             <div className="admin-products-mobile-cards">
                               {matchingBrands.map((b, idx) => {
                                 const isOutOfStock = b.force_stock_out || b.stock === 0;
-                                const isLowStock = !isOutOfStock && b.stock !== undefined && b.stock < LOW_STOCK_THRESHOLD;
+                                const isLowStock = !isOutOfStock && b.stock !== undefined && b.stock <= LOW_STOCK_THRESHOLD;
 
                                 return (
-                                  <div key={b.name} className={`admin-product-mobile-item ${isOutOfStock ? 'out-of-stock' : isLowStock ? 'low-stock' : ''}`}>
+                                  <div key={b.id || `${cat.id}-${b.name}-${idx}`} className={`admin-product-mobile-item ${isOutOfStock ? 'out-of-stock' : isLowStock ? 'low-stock' : ''}`}>
                                     <div className="admin-prod-mobile-header">
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                         {b.image ? (
@@ -2424,7 +2435,7 @@ export default function AdminPanel({ onNavigateHome }) {
                                             ) : isLowStock ? (
                                               <span className="admin-stock-warning-badge" style={{ fontSize: '10px', padding: '1px 5px' }}>
                                                 <AlertTriangle size={9} color="#b45309" />
-                                                <span>&lt;{toBengaliNumber(LOW_STOCK_THRESHOLD)}</span>
+                                                <span>&le;{toBengaliNumber(LOW_STOCK_THRESHOLD)}</span>
                                               </span>
                                             ) : null}
                                           </div>
@@ -2455,7 +2466,7 @@ export default function AdminPanel({ onNavigateHome }) {
                                           <span>
                                             {isOutOfStock
                                               ? (b.force_stock_out ? 'স্টক নেই' : 'শেষ')
-                                              : `${toBengaliNumber(b.stock ?? 100)} ${isLowStock ? '(স্বল্প)' : ''}`}
+                                              : `${toBengaliNumber(b.stock ?? 0)} ${isLowStock ? '(স্বল্প)' : ''}`}
                                           </span>
                                         </button>
                                       </div>
@@ -2503,8 +2514,8 @@ export default function AdminPanel({ onNavigateHome }) {
                               }}
                               onClick={() => {
                                 setSelectedCatForBrand(cat);
-                                setNewCatData({ en: '', bn: '', icon: '', group: groups[0]?.key || 'staples' });
-                                setBrandForm({ name: '', unit: 'প্রতি কেজি', price: '', cost_price: '', image: '', stock: 100, force_stock_out: false });
+                                setNewCatData({ en: '', bn: '', icon: '', group: groups[0]?.key || '' });
+                                setBrandForm({ name: '', unit: '', price: '', cost_price: '', image: '', stock: 0, force_stock_out: false });
                                 setProductModalOpen(true);
                               }}
                             >
@@ -4058,8 +4069,8 @@ export default function AdminPanel({ onNavigateHome }) {
                   <label>দোকান / আড়তের ঠিকানা (রসিদে প্রদর্শনের জন্য)</label>
                   <input
                     type="text"
-                    value={settings.site_address || settings.footer_address || ''}
-                    onChange={(e) => setSettings({ ...settings, site_address: e.target.value, footer_address: e.target.value })}
+                    value={settings.site_address ?? settings.footer_address ?? ''}
+                    onChange={(e) => setSettings({ ...settings, site_address: e.target.value })}
                     placeholder="ঢাকা, বাংলাদেশ"
                   />
                 </div>
@@ -4527,15 +4538,19 @@ export default function AdminPanel({ onNavigateHome }) {
 
                             {/* Meta Grid */}
                             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '14px', fontSize: '12px', color: '#64748B' }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <Globe size={13} color="#0284C7" />
-                                <strong style={{ color: '#1E293B' }}>IP:</strong> {session.ip_address || '127.0.0.1'}
-                              </span>
+                              {session.ip_address && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <Globe size={13} color="#0284C7" />
+                                  <strong style={{ color: '#1E293B' }}>IP:</strong> {session.ip_address}
+                                </span>
+                              )}
 
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <MapPin size={13} color="#EA580C" />
-                                {session.location || 'Dhaka, Bangladesh'}
-                              </span>
+                              {session.location && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <MapPin size={13} color="#EA580C" />
+                                  {session.location}
+                                </span>
+                              )}
 
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <Clock size={13} color="#6366F1" />

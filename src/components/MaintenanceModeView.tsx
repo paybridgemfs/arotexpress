@@ -10,14 +10,15 @@ interface MaintenanceModeViewProps {
 }
 
 export default function MaintenanceModeView({ settings = {} }: MaintenanceModeViewProps) {
-  const siteName = settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline = settings?.site_tagline || 'তাজা পাইকারি ও খুচরা মুদি বাজার';
-  const helpline = settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
-  const maintenanceTitle = settings?.maintenance_title || 'সিস্টেম আপডেট ও রক্ষণাবেক্ষণের কাজ চলছে';
-  const maintenanceMessage =
-    settings?.maintenance_message ||
-    'আমাদের পাইকারি ও খুচরা মুদি বাজার প্ল্যাটফর্মটিকে আরও দ্রুত, নিরাপদ এবং উন্নত করতে রুটিন মেইনটেন্যান্স ও ডাটাবেজ অপ্টিমাইজেশনের কাজ চলছে। খুব শীঘ্রই আমরা নতুন ফিচারে লাইভ হব।';
-  const estimatedTime = settings?.maintenance_estimated_time || 'শীঘ্রই ফিরছি';
+  const siteName = settings?.site_name || '';
+  const siteTagline = settings?.site_tagline || '';
+  const helpline = settings?.site_helpline || '';
+  const helplineDigits = String(helpline)
+    .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    .replace(/[^0-9]/g, '');
+  const maintenanceTitle = settings?.maintenance_title || '';
+  const maintenanceMessage = settings?.maintenance_message || '';
+  const estimatedTime = settings?.maintenance_estimated_time || '';
   const logoImageUrl = settings?.logo_image_url || '';
 
   // Auto-check if maintenance mode has been turned off by admin every 12 seconds
@@ -178,72 +179,76 @@ export default function MaintenanceModeView({ settings = {} }: MaintenanceModeVi
         )}
 
         {/* Contact Helpline Section */}
-        <div
-          style={{
-            borderTop: '1px solid #E2E8F0',
-            paddingTop: '20px',
-            marginTop: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '14px'
-          }}
-        >
-          <div>
-            <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748B' }}>
-              জরুরি প্রয়োজনে যোগাযোগ:
+        {helpline && (
+          <div
+            style={{
+              borderTop: '1px solid #E2E8F0',
+              paddingTop: '20px',
+              marginTop: '20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '14px'
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748B' }}>
+                জরুরি প্রয়োজনে যোগাযোগ:
+              </div>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: '#006C4C', marginTop: '2px' }}>
+                {helpline}
+              </div>
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#006C4C', marginTop: '2px' }}>
-              {helpline}
-            </div>
-          </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <a
-              href={`tel:${helpline.replace(/[^0-9]/g, '')}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                backgroundColor: '#FFFFFF',
-                border: '1px solid #CBD5E1',
-                borderRadius: '10px',
-                padding: '8px 14px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                color: '#1E293B',
-                textDecoration: 'none',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <Phone size={13} color="#006C4C" /> কল করুন
-            </a>
-            <a
-              href={`https://wa.me/88${helpline.replace(/[^0-9]/g, '')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                backgroundColor: '#16A34A',
-                border: '1px solid #15803D',
-                borderRadius: '10px',
-                padding: '8px 14px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                color: '#FFFFFF',
-                textDecoration: 'none',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <MessageCircle size={13} /> হোয়াটসঅ্যাপ
-            </a>
+            {helplineDigits && (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <a
+                  href={`tel:${helplineDigits}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#FFFFFF',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '10px',
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#1E293B',
+                    textDecoration: 'none',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Phone size={13} color="#006C4C" /> কল করুন
+                </a>
+                <a
+                  href={`https://wa.me/${helplineDigits.startsWith('88') ? helplineDigits : `88${helplineDigits}`}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#16A34A',
+                    border: '1px solid #15803D',
+                    borderRadius: '10px',
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    textDecoration: 'none',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <MessageCircle size={13} /> হোয়াটসঅ্যাপ
+                </a>
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
         {/* Live sync auto footer note */}
         <div

@@ -30,38 +30,61 @@ import {
   Legend
 } from 'recharts';
 import { toBengaliNumber, normalizeOrderStatus, getOrderStatusBn } from '../utils/bengali.js';
+import { useStoreData } from '../context/StoreDataContext';
 
 export default function AdminDashboard({
   orders = [],
+  packageOrders = [],
   categories = [],
   usersList = [],
   onNavigateTab,
   onOpenReceipt
 }) {
+  const allOrders = useMemo(() => {
+    const reg = Array.isArray(orders) ? orders : [];
+    const pkg = Array.isArray(packageOrders)
+      ? packageOrders.map((po) => ({ ...po, is_package: true }))
+      : [];
+    return [...reg, ...pkg];
+  }, [orders, packageOrders]);
+
+  const parseOrderItems = (items) => {
+    if (Array.isArray(items)) return items;
+    if (typeof items === 'string') {
+      try {
+        const parsed = JSON.parse(items);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
   // Calculate total products
   const totalProductsCount = useMemo(() => {
     return categories.reduce((sum, cat) => sum + (cat.brands?.length || 0), 0);
   }, [categories]);
 
   // Order status counts using normalized status
-  const pendingOrders = useMemo(() => orders.filter((o) => normalizeOrderStatus(o.status) === 'pending'), [orders]);
-  const processingOrders = useMemo(() => orders.filter((o) => normalizeOrderStatus(o.status) === 'processing'), [orders]);
-  const shippedOrders = useMemo(() => orders.filter((o) => normalizeOrderStatus(o.status) === 'shipped'), [orders]);
-  const deliveredOrders = useMemo(() => orders.filter((o) => normalizeOrderStatus(o.status) === 'delivered'), [orders]);
-  const cancelledOrders = useMemo(() => orders.filter((o) => normalizeOrderStatus(o.status) === 'cancelled'), [orders]);
+  const pendingOrders = useMemo(() => allOrders.filter((o) => normalizeOrderStatus(o.status) === 'pending'), [allOrders]);
+  const processingOrders = useMemo(() => allOrders.filter((o) => normalizeOrderStatus(o.status) === 'processing'), [allOrders]);
+  const shippedOrders = useMemo(() => allOrders.filter((o) => normalizeOrderStatus(o.status) === 'shipped'), [allOrders]);
+  const deliveredOrders = useMemo(() => allOrders.filter((o) => normalizeOrderStatus(o.status) === 'delivered'), [allOrders]);
+  const cancelledOrders = useMemo(() => allOrders.filter((o) => normalizeOrderStatus(o.status) === 'cancelled'), [allOrders]);
 
   // Total sales from successful/active orders (excluding cancelled)
   const totalSales = useMemo(() => {
-    return orders
+    return allOrders
       .filter((o) => normalizeOrderStatus(o.status) !== 'cancelled')
       .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
-  }, [orders]);
+  }, [allOrders]);
 
   const deliveredSales = useMemo(() => {
-    return orders
+    return allOrders
       .filter((o) => normalizeOrderStatus(o.status) === 'delivered')
       .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
-  }, [orders]);
+  }, [allOrders]);
 
   // Weekly Orders Calculation (Grouped by Day of Week: Sat to Fri)
   const weeklyChartData = useMemo(() => {
@@ -75,12 +98,12 @@ export default function AdminDashboard({
       5: { key: 'fri', name: 'শুক্রবার', short: 'শুক্র', count: 0, sales: 0 }
     };
 
-    orders.forEach((ord) => {
+    allOrders.forEach((ord) => {
       const d = ord.created_at ? new Date(ord.created_at) : new Date();
       const dayIdx = d.getDay(); // 0 is Sunday, 6 is Saturday
       if (dayMap[dayIdx]) {
         dayMap[dayIdx].count += 1;
-        if (ord.status !== 'cancelled') {
+        if (normalizeOrderStatus(ord.status) !== 'cancelled') {
           dayMap[dayIdx].sales += Number(ord.total_amount) || 0;
         }
       }
@@ -95,12 +118,14 @@ export default function AdminDashboard({
       dayMap[4], // Thursday
       dayMap[5]  // Friday
     ];
-  }, [orders]);
+  }, [allOrders]);
 
-  // Top 5 recent orders
+  // Top 5 recent orders sorted newest first
   const recentOrders = useMemo(() => {
-    return [...orders].slice(0, 5);
-  }, [orders]);
+    return [...allOrders]
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      .slice(0, 5);
+  }, [allOrders]);
 
   const statCards = [
     {
@@ -202,6 +227,9 @@ export default function AdminDashboard({
     }
   ];
 
+  const storeData = useStoreData() || {};
+  const siteName = storeData?.settings?.site_name || '';
+
   return (
     <div className="admin-dashboard-container">
       {/* Top Banner / Summary Greeting */}
@@ -209,7 +237,7 @@ export default function AdminDashboard({
         <div>
           <h3 className="admin-dash-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <BarChart3 size={22} />
-            <span>আড়ৎ এক্সপ্রেস — ব্যবসায়িক ড্যাশবোর্ড ও বিশ্লেষণ</span>
+            <span>{siteName ? `${siteName} — ব্যবসায়িক ড্যাশবোর্ড ও বিশ্লেষণ` : 'ব্যবসায়িক ড্যাশবোর্ড ও বিশ্লেষণ'}</span>
           </h3>
           <p className="admin-dash-sub">
             দৈনিক বিক্রয়, পণ্যের অবস্থা এবং অর্ডারের সর্বশেষ লাইভ পর্যবেক্ষণ
@@ -296,7 +324,7 @@ export default function AdminDashboard({
               <p className="dash-card-desc">সপ্তাহের প্রতিদিনের অর্ডার সংখ্যা এবং বিক্রয় চিত্র</p>
             </div>
             <div className="dash-chart-badge">
-              মোট অর্ডার: <strong>{toBengaliNumber(orders.length)} টি</strong>
+              মোট অর্ডার: <strong>{toBengaliNumber(allOrders.length)} টি</strong>
             </div>
           </div>
 
@@ -378,7 +406,7 @@ export default function AdminDashboard({
             <Target size={18} />
             <span>অর্ডার স্ট্যাটাস সারাংশ</span>
           </h4>
-          <p className="dash-card-desc">মোট {toBengaliNumber(orders.length)} টি অর্ডারের অনুপাত</p>
+          <p className="dash-card-desc">মোট {toBengaliNumber(allOrders.length)} টি অর্ডারের অনুপাত</p>
 
           <div className="dash-status-bars">
             <div className="dash-status-row">
@@ -392,7 +420,7 @@ export default function AdminDashboard({
                 <div
                   className="dash-progress-fill"
                   style={{
-                    width: `${orders.length ? (pendingOrders.length / orders.length) * 100 : 0}%`,
+                    width: `${allOrders.length ? (pendingOrders.length / allOrders.length) * 100 : 0}%`,
                     backgroundColor: '#D97706'
                   }}
                 ></div>
@@ -410,7 +438,7 @@ export default function AdminDashboard({
                 <div
                   className="dash-progress-fill"
                   style={{
-                    width: `${orders.length ? (processingOrders.length / orders.length) * 100 : 0}%`,
+                    width: `${allOrders.length ? (processingOrders.length / allOrders.length) * 100 : 0}%`,
                     backgroundColor: '#2563EB'
                   }}
                 ></div>
@@ -428,7 +456,7 @@ export default function AdminDashboard({
                 <div
                   className="dash-progress-fill"
                   style={{
-                    width: `${orders.length ? (shippedOrders.length / orders.length) * 100 : 0}%`,
+                    width: `${allOrders.length ? (shippedOrders.length / allOrders.length) * 100 : 0}%`,
                     backgroundColor: '#9333EA'
                   }}
                 ></div>
@@ -446,7 +474,7 @@ export default function AdminDashboard({
                 <div
                   className="dash-progress-fill"
                   style={{
-                    width: `${orders.length ? (deliveredOrders.length / orders.length) * 100 : 0}%`,
+                    width: `${allOrders.length ? (deliveredOrders.length / allOrders.length) * 100 : 0}%`,
                     backgroundColor: '#059669'
                   }}
                 ></div>
@@ -464,7 +492,7 @@ export default function AdminDashboard({
                 <div
                   className="dash-progress-fill"
                   style={{
-                    width: `${orders.length ? (cancelledOrders.length / orders.length) * 100 : 0}%`,
+                    width: `${allOrders.length ? (cancelledOrders.length / allOrders.length) * 100 : 0}%`,
                     backgroundColor: '#DC2626'
                   }}
                 ></div>
@@ -502,7 +530,7 @@ export default function AdminDashboard({
             style={{ fontSize: '12.5px' }}
             onClick={() => onNavigateTab('orders')}
           >
-            সম্পূর্ণ তালিকা ({toBengaliNumber(orders.length)}) →
+            সম্পূর্ণ তালিকা ({toBengaliNumber(allOrders.length)}) →
           </button>
         </div>
 
@@ -524,7 +552,9 @@ export default function AdminDashboard({
                 </tr>
               </thead>
               <tbody>
-                {recentOrders.map((o) => (
+                {recentOrders.map((o) => {
+                  const parsedItems = parseOrderItems(o.items_json);
+                  return (
                   <tr key={o.order_code ? `dash-ord-${o.order_code}` : `dash-ord-${o.is_package ? 'pkg' : 'reg'}-${o.id}`}>
                     <td className="mono" style={{ fontWeight: 700 }}>
                       {o.order_code || `#ORD-${o.id}`}
@@ -539,7 +569,7 @@ export default function AdminDashboard({
                       </div>
                     </td>
                     <td style={{ fontSize: '12px' }}>
-                      {o.items_json?.length || 0} টি আইটেম ({o.items_json?.map((i) => i.brand).join(', ')})
+                      {toBengaliNumber(parsedItems.length)} টি আইটেম ({parsedItems.map((i) => i.product_name || i.brand || i.name).filter(Boolean).join(', ')})
                     </td>
                     <td>
                       <strong className="mono" style={{ color: 'var(--green)', fontSize: '14px' }}>
@@ -570,7 +600,8 @@ export default function AdminDashboard({
                       </motion.button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

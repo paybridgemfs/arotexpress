@@ -63,11 +63,8 @@ export default function Header({
     onScrollToGroup(groupKey);
   };
 
-  const logoType = settings?.logo_type || 'text';
-  const logoTextEn = settings?.logo_text_en || 'AE';
-  const logoTextBn = settings?.logo_text_bn || 'আ.এ';
-  const siteName = settings?.site_name || 'Arot Express';
-  const siteTagline = settings?.site_tagline || 'আপনার আড়ৎ, এখন এক ক্লিকে';
+  const siteName = settings?.site_name || '';
+  const siteTagline = settings?.site_tagline || '';
   const logoImageUrl = settings?.logo_image_url || '';
 
   const isSuperAdmin = isAuthHydrated && !!adminUser && adminUser.role === 'admin' && !!adminToken;
@@ -197,8 +194,8 @@ export default function Header({
                 style={{
                   fontSize: '20px',
                   fontWeight: 800,
-                  color: 'var(--green, #006C4C)',
-                  letterSpacing: '-0.4px',
+                  color: 'var(--green)',
+                  letterSpacing: '-0.02em',
                   fontFamily: 'var(--font-head, inherit)'
                 }}
               >
@@ -276,7 +273,7 @@ export default function Header({
                       height: '22px',
                       borderRadius: '50%',
                       overflow: 'hidden',
-                      border: '1.5px solid var(--green, #006C4C)',
+                      border: '1.5px solid var(--green)',
                       flexShrink: 0
                     }}
                   >
@@ -520,25 +517,25 @@ export default function Header({
               }}
               style={{
                 width: '100%',
-                background: '#F0FDF4',
-                border: '1px solid #BBF7D0',
-                borderRadius: 'var(--radius-lg)',
-                padding: '12px 14px',
+                background: 'var(--green-mist)',
+                border: '1px solid rgba(11, 110, 79, 0.22)',
+                borderRadius: 'var(--radius-md)',
+                padding: '11px 14px',
                 marginBottom: '16px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 cursor: 'pointer',
-                color: '#166534',
+                color: 'var(--green-dark)',
                 fontWeight: 700,
                 fontSize: '13.5px'
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Truck size={18} color="#16A34A" />
+                <Truck size={17} color="var(--green)" />
                 <span>লাইভ অর্ডার ট্র্যাকিং</span>
               </div>
-              <span style={{ fontSize: '11px', background: '#DCFCE7', padding: '2px 8px', borderRadius: '10px' }}>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--green)' }}>
                 ট্র্যাক করুন →
               </span>
             </button>
@@ -566,7 +563,7 @@ export default function Header({
 
             {/* Drawer Footer info */}
             <div className="drawer-footer">
-              {user?.is_admin && (
+              {isSuperAdmin && (
                 <button
                   onClick={() => {
                     setMobileNavOpen(false);
@@ -578,9 +575,11 @@ export default function Header({
                   <ShieldCheck size={16} /> <span>এডমিন প্যানেল</span>
                 </button>
               )}
-              <p style={{ margin: 0, fontSize: '11px', color: 'var(--muted)' }}>
-                © 2026 Arot Express · দ্রুত হোম ডেলিভারি
-              </p>
+              {settings?.footer_text && (
+                <p style={{ margin: 0, fontSize: '11px', color: 'var(--muted)' }}>
+                  {settings.footer_text}
+                </p>
+              )}
             </div>
           </motion.nav>
         )}

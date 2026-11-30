@@ -32,9 +32,20 @@ export default function AuthModal() {
       return;
     }
 
-    if (authModalTab === 'register' && !name.trim()) {
-      setError('আপনার নাম লিখুন');
-      return;
+    if (authModalTab === 'register') {
+      if (!name.trim()) {
+        setError('আপনার নাম লিখুন');
+        return;
+      }
+      const cleanPhone = phone.trim().replace(/[\s-]/g, '').replace(/^\+?88/, '');
+      if (!/^01[3-9]\d{8}$/.test(cleanPhone)) {
+        setError('সঠিক ১১ ডিজিটের বাংলাদেশী মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)');
+        return;
+      }
+      if (password.length < 6) {
+        setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে');
+        return;
+      }
     }
 
     setLoading(true);

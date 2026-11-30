@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB } from '@/app/lib/db';
 import { authenticateToken } from '@/app/lib/auth';
+import { checkRateLimit } from '@/app/lib/rateLimit';
 
 export async function GET(req: NextRequest) {
   const authResult = await authenticateToken(req);
@@ -14,6 +15,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rateCheck = checkRateLimit(req, 'newsletter_subscribe', 5, 60 * 1000);
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      { error: `অনেক বেশি অনুরোধ পাঠানো হয়েছে। অনুগ্রহ করে ${rateCheck.resetInSeconds} সেকেন্ড অপেক্ষা করুন।` },
+      { status: 429 }
+    );
+  }
+
   const DBManager = await getDB();
   const body = await req.json().catch(() => ({}));
   const { contact } = body;
@@ -28,7 +37,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'দয়া করে সঠিক ইমেইল ফরম্যাট লিখুন (যেমন: user@example.com)' }, { status: 400 });
   }
 
-  const result = DBManager.addNewsletterSubscriber(clean);
+  const result = await DBManager.addNewsletterSubscriber(clean);
   if (result.error) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
@@ -50,6 +59,6 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Valid subscriber ID required' }, { status: 400 });
   }
 
-  const success = DBManager.deleteNewsletterSubscriber(id);
+  const success = await DBManager.deleteNewsletterSubscriber(id);
   return NextResponse.json({ success });
 }

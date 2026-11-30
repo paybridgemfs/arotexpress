@@ -4,14 +4,13 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { checkLoginRateLimit, recordLoginFailure, resetLoginRateLimit } from '@/app/lib/rateLimit';
 import crypto from 'crypto';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arot_express_secret_key_2026';
+import { getJwtSecret } from '@/app/lib/auth';
 
 function parseDeviceInfo(userAgent: string, ipAddress: string) {
   let device_type: 'desktop' | 'mobile' | 'tablet' = 'desktop';
-  let deviceName = 'Desktop PC';
-  let os = 'Unknown OS';
-  let browser = 'Web Browser';
+  let deviceName = '';
+  let os = '';
+  let browser = '';
 
   const ua = userAgent || '';
 
@@ -80,9 +79,9 @@ function parseDeviceInfo(userAgent: string, ipAddress: string) {
     browser = 'Samsung Internet';
   }
 
-  let location = 'Dhaka, Bangladesh';
+  const location = '';
 
-  return { device_type, deviceName, browser, os, ipAddress: ipAddress || '127.0.0.1', location };
+  return { device_type, deviceName, browser, os, ipAddress: ipAddress || '', location };
 }
 
 export async function POST(req: NextRequest) {
@@ -121,7 +120,7 @@ export async function POST(req: NextRequest) {
     // 3. Capture current device & IP details
     const ua = req.headers.get('user-agent') || '';
     const forwardedFor = req.headers.get('x-forwarded-for') || '';
-    const clientIp = forwardedFor ? forwardedFor.split(',')[0].trim() : (req.headers.get('x-real-ip') || '127.0.0.1');
+    const clientIp = forwardedFor ? forwardedFor.split(',')[0].trim() : (req.headers.get('x-real-ip') || '');
     const { device_type, deviceName, browser, os, ipAddress, location } = parseDeviceInfo(ua, clientIp);
 
     // 4. Multi-Device Admin Session Management (Max 3 Devices Enforced)
@@ -189,7 +188,7 @@ export async function POST(req: NextRequest) {
         name: safeAdmin.name,
         session_token: sessionToken
       },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: tokenExpiry }
     );
 

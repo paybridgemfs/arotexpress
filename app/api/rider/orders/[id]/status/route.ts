@@ -14,9 +14,24 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!status) {
       return NextResponse.json({ error: 'স্ট্যাটাস আবশ্যক' }, { status: 400 });
     }
+    const ALLOWED_RIDER_STATUSES = new Set([
+      'shipped',
+      'delivered',
+      'cancelled',
+      'পাঠানো হয়েছে',
+      'ডেলিভারিতে আছে',
+      'অন-ওয়ে',
+      'অন-ডেলিভারি',
+      'ডেলিভার্ড',
+      'সম্পন্ন',
+      'বাতিল'
+    ]);
+    if (!ALLOWED_RIDER_STATUSES.has(String(status).trim())) {
+      return NextResponse.json({ error: 'অবৈধ ডেলিভারি স্ট্যাটাস' }, { status: 400 });
+    }
     const order = await DBManager.updateRiderOrderStatus(
       (authResult.user as any).id,
-      parseInt((await params).id),
+      parseInt((await params).id, 10),
       status,
       note,
       is_package !== undefined ? Boolean(is_package) : (order_type === 'package')

@@ -11,9 +11,9 @@ function resolveAbsoluteUrl(url: string, baseUrl: string): string {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const cleanBase = (baseUrl || '').replace(/\/+$/, '');
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
-  return `${cleanBase}${cleanPath}`;
+  return cleanBase ? `${cleanBase}${cleanPath}` : cleanPath;
 }
 
 export async function generateMetadata({
@@ -24,7 +24,7 @@ export async function generateMetadata({
   const resolvedParams = await params;
   const catId = parseInt(resolvedParams.id, 10);
   const prodId = resolvedParams.productId;
-  const siteUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://arot-express.com';
+  const siteUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
 
   try {
     const DBManager = await getDB();
@@ -33,13 +33,16 @@ export async function generateMetadata({
     const cat = categories.find((c: any) => c.id === catId || String(c.id) === String(resolvedParams.id));
 
     if (cat && cat.brands) {
-      const prod = cat.brands.find((b: any) => String(b.id) === String(prodId) || String(b.name) === decodeURIComponent(prodId)) || cat.brands[0];
+      let decodedProdId = prodId;
+      try { decodedProdId = decodeURIComponent(prodId); } catch {}
+      const prod = cat.brands.find((b: any) => String(b.id) === String(prodId) || String(b.name) === decodedProdId);
       if (prod) {
-        const siteName = (settings.site_name || 'Arot Express').trim();
-        const title = `${prod.name} (${prod.unit}) — ${cat.bn} | ${siteName}`;
-        const description = `${prod.name} (${prod.unit}) আড়ত মূল্যে কিনুন ৳${prod.price} টাকায়। ${cat.bn} ক্যাটাগরির তাজা পণ্য ঘরে বসে অর্ডার করুন।`;
+        const siteName = (settings.site_name || '').trim();
+        const title = siteName ? `${prod.name}${prod.unit ? ` (${prod.unit})` : ''} — ${cat.bn} | ${siteName}` : `${prod.name}${prod.unit ? ` (${prod.unit})` : ''} — ${cat.bn}`;
+        const description = `${prod.name}${prod.unit ? ` (${prod.unit})` : ''} — ৳${prod.price}`;
 
-        const rawImage = prod.image || cat.icon || settings.banner_url || settings.logo_image_url || '';
+        const isUrl = (v: unknown): v is string => typeof v === 'string' && (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('/'));
+        const rawImage = isUrl(prod.image) ? prod.image : '';
         const absoluteImageUrl = rawImage ? resolveAbsoluteUrl(rawImage, siteUrl) : '';
 
         const ogImages = absoluteImageUrl
@@ -61,8 +64,8 @@ export async function generateMetadata({
           openGraph: {
             title,
             description,
-            url: `${siteUrl.replace(/\/+$/, '')}/category/${cat.id}/product/${prod.id || prod.name}`,
-            siteName,
+            url: siteUrl ? `${siteUrl.replace(/\/+$/, '')}/category/${cat.id}/product/${prod.id || prod.name}` : undefined,
+            siteName: siteName || undefined,
             locale: 'bn_BD',
             type: 'website',
             images: ogImages
@@ -76,11 +79,11 @@ export async function generateMetadata({
         };
       }
     }
-  } catch (e) {}
+  } catch {}
 
   return {
-    title: 'পণ্য বিস্তারিত — Arot Express',
-    description: 'তাজা পাইকারি ও খুচরা মুদি বাজার'
+    title: '',
+    description: ''
   };
 }
 
@@ -93,7 +96,8 @@ export default async function ProductDetailPage({
   const categoryId = resolvedParams.id;
   const productId = resolvedParams.productId;
   const numCatId = parseInt(categoryId, 10);
-  const siteUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://arot-express.com';
+  const siteUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, '');
 
   let category: any = null;
   let product: any = null;
@@ -108,37 +112,32 @@ export default async function ProductDetailPage({
     if (category && category.brands) {
       product = category.brands.find((b: any) => String(b.id) === String(productId) || String(b.name) === decodeURIComponent(productId)) || null;
     }
-  } catch (err) {}
+  } catch {}
 
-  const siteName = (settings.site_name || 'Arot Express').trim();
-  const rawImage = product?.image || category?.icon || settings.banner_url || settings.logo_image_url || '';
+  const siteName = (settings.site_name || '').trim();
+  const isUrl = (v: unknown): v is string => typeof v === 'string' && (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('/'));
+  const rawImage = isUrl(product?.image) ? product.image : '';
   const absoluteImageUrl = rawImage ? resolveAbsoluteUrl(rawImage, siteUrl) : '';
 
-  const jsonLd = product ? {
+  const jsonLd = product && cleanSiteUrl ? {
     '@context': 'https://schema.org/',
     '@graph': [
       {
         '@type': 'Product',
-        name: `${product.name} (${product.unit})`,
+        name: product.unit ? `${product.name} (${product.unit})` : product.name,
         image: absoluteImageUrl ? [absoluteImageUrl] : [],
-        description: `${product.name} (${product.unit}) আড়ত মূল্যে কিনুন ৳${product.price} টাকায়। ${category?.bn || ''} ক্যাটাগরির তাজা পণ্য।`,
+        description: `${product.name}${product.unit ? ` (${product.unit})` : ''} — ৳${product.price}`,
         sku: product.id ? String(product.id) : undefined,
-        brand: {
-          '@type': 'Brand',
-          name: siteName
-        },
+        ...(siteName ? { brand: { '@type': 'Brand', name: siteName } } : {}),
         offers: {
           '@type': 'Offer',
-          url: `${siteUrl.replace(/\/+$/, '')}/category/${category?.id || categoryId}/product/${product.id || product.name}`,
+          url: `${cleanSiteUrl}/category/${category?.id || categoryId}/product/${product.id || product.name}`,
           priceCurrency: 'BDT',
           price: product.price,
           priceValidUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
           itemCondition: 'https://schema.org/NewCondition',
-          availability: product.force_stock_out || product.stock === 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
-          seller: {
-            '@type': 'Organization',
-            name: siteName
-          }
+          availability: product.force_stock_out || !product.stock || product.stock <= 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+          ...(siteName ? { seller: { '@type': 'Organization', name: siteName } } : {})
         }
       },
       {
@@ -147,20 +146,20 @@ export default async function ProductDetailPage({
           {
             '@type': 'ListItem',
             'position': 1,
-            'name': 'Home',
-            'item': siteUrl
+            'name': siteName || 'Home',
+            'item': cleanSiteUrl
           },
           {
             '@type': 'ListItem',
             'position': 2,
-            'name': category?.bn || 'Category',
-            'item': `${siteUrl.replace(/\/+$/, '')}/category/${category?.id || categoryId}`
+            'name': category?.bn || '',
+            'item': `${cleanSiteUrl}/category/${category?.id || categoryId}`
           },
           {
             '@type': 'ListItem',
             'position': 3,
             'name': product.name,
-            'item': `${siteUrl.replace(/\/+$/, '')}/category/${category?.id || categoryId}/product/${product.id || product.name}`
+            'item': `${cleanSiteUrl}/category/${category?.id || categoryId}/product/${product.id || product.name}`
           }
         ]
       }
@@ -178,8 +177,22 @@ export default async function ProductDetailPage({
       <ProductDetailViewClient
         categoryId={categoryId}
         productId={productId}
-        initialCategory={category ? JSON.parse(JSON.stringify(category)) : null}
-        initialProduct={product ? JSON.parse(JSON.stringify(product)) : null}
+        initialCategory={
+          category
+            ? {
+                ...category,
+                image_delete_url: undefined,
+                brands: Array.isArray(category.brands)
+                  ? category.brands.map(({ cost_price, image_delete_url, ...pub }: any) => pub)
+                  : []
+              }
+            : null
+        }
+        initialProduct={
+          product
+            ? (({ cost_price, image_delete_url, ...pub }: any) => pub)(product)
+            : null
+        }
       />
     </>
   );

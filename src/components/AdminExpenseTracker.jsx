@@ -240,7 +240,7 @@ export default function AdminExpenseTracker({ adminToken, orders = [], categorie
     totalSales += (Number(o.total_amount) || 0);
     const items = Array.isArray(o.items_json) ? o.items_json : (typeof o.items_json === 'string' ? JSON.parse(o.items_json) : []);
     items.forEach((it) => {
-      const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : Math.round((Number(it.price) || 0) * 0.85); // fallback integer estimate if not set
+      const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : 0;
       totalCOGS += cost * (Number(it.qty) || 1);
     });
   });
@@ -251,8 +251,8 @@ export default function AdminExpenseTracker({ adminToken, orders = [], categorie
   const storeData = useStoreData() || {};
   const settings = storeData.settings || {};
   const logoImageUrl = settings.logo_image_url || '';
-  const siteName = settings.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline = settings.site_tagline || 'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার';
+  const siteName = settings.site_name || '';
+  const siteTagline = settings.site_tagline || '';
 
   const handlePrint = () => {
     printElement('printable-expense-tracker', {

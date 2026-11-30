@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -60,7 +61,21 @@ function safeFormatTime(dateVal: any) {
   }
 }
 
+function safeParseItems(itemsVal: any): any[] {
+  if (Array.isArray(itemsVal)) return itemsVal;
+  if (typeof itemsVal === 'string') {
+    try {
+      const parsed = JSON.parse(itemsVal);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  return [];
+}
+
 export default function OrderTrackingPageView({ initialOrderCode = '' }: { initialOrderCode?: string }) {
+  const router = useRouter();
   const { user, token, adminToken, openAuthModal } = useAuth();
   const { replaceCartWithOrder, showToast } = useCart();
   const { loadPackageOrderItems } = usePackageBox();
@@ -109,8 +124,7 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      // Strictly attach authorization header ONLY if a customer is actively logged in
-      const activeAuthToken = user && token ? token : null;
+      const activeAuthToken = (user && token) ? token : (adminToken || null);
 
       if (activeAuthToken) {
         headers['Authorization'] = `Bearer ${activeAuthToken}`;
@@ -197,6 +211,7 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
     if (isPackage && typeof loadPackageOrderItems === 'function') {
       await loadPackageOrderItems(items, packageProducts);
       showToast('প্যাকেজ পণ্যগুলো সফলভাবে প্যাকেজ বক্সে যোগ করা হয়েছে!');
+      router.push('/#hero-package-box');
     } else if (typeof replaceCartWithOrder === 'function') {
       replaceCartWithOrder(items);
       showToast('পণ্যগুলো কার্টে যোগ করা হয়েছে!');
@@ -225,7 +240,7 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
     { title: 'ডেলিভার্ড সম্পন্ন', desc: 'দোরগোড়ায় সফল হস্তান্তর', icon: CheckCircle2 }
   ];
 
-  const parsedItems = order ? (typeof order.items_json === 'string' ? JSON.parse(order.items_json || '[]') : (order.items_json || [])) : [];
+  const parsedItems = order ? safeParseItems(order.items_json) : [];
 
   return (
     <div style={{ width: '100%', minHeight: '80vh', padding: '30px 16px 60px' }}>
@@ -238,11 +253,11 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: '#DCFCE7',
-              color: '#15803D',
-              padding: '4px 14px',
-              borderRadius: '20px',
-              fontSize: '12.5px',
+              background: 'var(--green-mist)',
+              color: 'var(--green-dark)',
+              padding: '4px 12px',
+              borderRadius: '6px',
+              fontSize: '12px',
               fontWeight: 700,
               marginBottom: '10px'
             }}
@@ -390,8 +405,8 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                   borderRadius: '8px',
                   cursor: 'pointer',
                   border: 'none',
-                  background: 'var(--green, #006C4C)',
-                  color: '#ffffff',
+                  background: 'var(--green)',
+                  color: '#FFFFFF',
                   boxShadow: 'var(--shadow-green)'
                 }}
               >
@@ -477,7 +492,7 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                       )}
                     </div>
                     <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '3px' }}>
-                      তারিখ: {safeFormatDate(ord.created_at)} · {toBengaliNumber(ord.items_count || 0)}টি আইটেম · এলাকা: {ord.delivery_area || 'ঢাকা'}
+                      তারিখ: {safeFormatDate(ord.created_at)} · {toBengaliNumber(ord.items_count || 0)}টি আইটেম{ord.delivery_area ? ` · এলাকা: ${ord.delivery_area}` : ''}
                     </div>
                   </div>
 
@@ -620,7 +635,7 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                     <div style={{ fontSize: '13px', marginTop: '4px' }}>বিস্তারিত তথ্যের জন্য হেল্পলাইনে যোগাযোগ করুন।</div>
                   </div>
                 ) : (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', position: 'relative' }}>
+                  <div className="tracking-steps-grid" style={{ position: 'relative' }}>
                     {steps.map((step, idx) => {
                       const IconComponent = step.icon;
                       const isDone = idx <= currentStep;
@@ -633,15 +648,15 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                               width: '40px',
                               height: '40px',
                               borderRadius: '50%',
-                              background: isDone ? 'var(--green, #006C4C)' : '#F1F5F3',
-                              color: isDone ? '#fff' : 'var(--muted, #94A3B8)',
-                              border: isCurrent ? '2.5px solid var(--green, #006C4C)' : (isDone ? 'none' : '1px solid #CBD5E1'),
+                              background: isDone ? 'var(--green)' : '#F4F7F5',
+                              color: isDone ? '#FFFFFF' : 'var(--muted)',
+                              border: isCurrent ? '2.5px solid var(--green)' : (isDone ? 'none' : '1px solid var(--rule)'),
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               margin: '0 auto 8px auto',
-                              transition: 'all 0.3s ease',
-                              boxShadow: isCurrent ? '0 0 0 5px rgba(0, 108, 76, 0.18)' : 'none'
+                              transition: 'all 0.25s ease',
+                              boxShadow: isCurrent ? '0 0 0 5px rgba(11, 110, 79, 0.16)' : 'none'
                             }}
                           >
                             <IconComponent size={18} />
@@ -687,7 +702,9 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                       {order.delivery_rider_name}
                     </div>
                     <div style={{ fontSize: '12px', color: '#166534', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
-                      <span>বাহন: <strong>{order.delivery_rider_vehicle || 'মোটরসাইকেল'}</strong></span>
+                      {order.delivery_rider_vehicle && (
+                        <span>বাহন: <strong>{order.delivery_rider_vehicle}</strong></span>
+                      )}
                       {order.delivery_rider_phone && (
                         <span className="mono font-bold">({order.delivery_rider_phone})</span>
                       )}
@@ -776,11 +793,11 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                       type="button"
                       onClick={() => openAuthModal('login')}
                       style={{
-                        background: 'var(--green, #006C4C)',
-                        color: '#ffffff',
+                        background: 'var(--green)',
+                        color: '#FFFFFF',
                         border: 'none',
-                        padding: '5px 14px',
-                        borderRadius: '20px',
+                        padding: '6px 14px',
+                        borderRadius: '8px',
                         fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -876,11 +893,11 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                       type="button"
                       onClick={() => openAuthModal('login')}
                       style={{
-                        background: 'var(--green, #006C4C)',
-                        color: '#ffffff',
+                        background: 'var(--green)',
+                        color: '#FFFFFF',
                         border: 'none',
-                        padding: '5px 12px',
-                        borderRadius: '20px',
+                        padding: '6px 14px',
+                        borderRadius: '8px',
                         fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -937,6 +954,12 @@ export default function OrderTrackingPageView({ initialOrderCode = '' }: { initi
                   <span>পণ্য উপমোট (Subtotal)</span>
                   <span className="mono">৳{toBengaliNumber(order.subtotal || order.total_amount)}</span>
                 </div>
+                {Number(order.discount_total) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a', fontWeight: 600 }}>
+                    <span>প্যাকেজ ছাড়</span>
+                    <span className="mono">-৳{toBengaliNumber(order.discount_total)}</span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)' }}>
                   <span>ডেলিভারি চার্জ</span>
                   <span className="mono">৳{toBengaliNumber(order.delivery_fee || 0)}</span>

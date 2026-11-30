@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB } from '@/app/lib/db';
-import { authenticateToken } from '@/app/lib/auth';
+import { authenticateToken, signHmacToken } from '@/app/lib/auth';
 import {
   verifyPaymentWithRetry,
   normalizePaymentSender,
@@ -9,7 +9,6 @@ import {
 } from '@/server/paymentVerification';
 
 export async function POST(req: NextRequest) {
-  // Only authenticated users can verify payments
   const authResult = await authenticateToken(req);
   if (authResult.error) {
     return NextResponse.json({ error: 'পেমেন্ট যাচাই করতে প্রথমে লগইন করুন।' }, { status: 401 });
@@ -17,7 +16,16 @@ export async function POST(req: NextRequest) {
 
   try {
     const DBManager = await getDB();
-    const settings = DBManager.getSettings();
+    const settings: any = DBManager.getSettings();
+
+    if (settings.payment_verify_enabled === false) {
+      return NextResponse.json({
+        success: false,
+        verified: false,
+        code: 'VERIFY_DISABLED',
+        message: 'স্বয়ংক্রিয় পেমেন্ট ভেরিফিকেশন বর্তমানে বন্ধ আছে।'
+      }, { status: 400 });
+    }
 
     const apiUrl = (settings.payment_verify_api_url || DEFAULT_PAYMENT_VERIFY_API_URL).trim();
     const apiKey = (settings.payment_verify_api_key || DEFAULT_PAYMENT_VERIFY_API_KEY).trim();
@@ -48,8 +56,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const senderKey = normalizePaymentSender(payment_method || 'bkash');
-    const numAmount = Number(amount) || 0;
+    const senderKey = normalizePaymentSender(payment_method || '');
+    const numAmount = Math.round(Number(amount) || 0);
 
     const result = await verifyPaymentWithRetry({
       apiUrl,
@@ -58,17 +66,43 @@ export async function POST(req: NextRequest) {
       sender: senderKey,
       number: cleanNumber || undefined,
       amount: numAmount,
-      maxAttempts: 1 // Fast single-shot check for continuous 3-sec polling
+      maxAttempts: 1
     });
 
-    // 1. Success case
     if (result.verified && result.code === 'VERIFIED_SUCCESS') {
+      const verifiedTrxId = String(result.data?.trxId || cleanTrx || '').trim();
+      if (verifiedTrxId) {
+        const gatewayTrxCheck = DBManager.isTrxIdUsed(verifiedTrxId);
+        if (gatewayTrxCheck.used) {
+          return NextResponse.json({
+            success: false,
+            verified: false,
+            code: 'ALREADY_VERIFIED',
+            message: `TrxID "${verifiedTrxId}" টি ইতিমধ্যে পূর্বে ব্যবহার করা হয়েছে!`
+          }, { status: 400 });
+        }
+      }
+
+      const userPayload = authResult.user as any;
+      const verification_token = signHmacToken(
+        {
+          purpose: 'payment_verified',
+          userId: userPayload.id,
+          sender: senderKey,
+          amount: numAmount,
+          trxId: verifiedTrxId,
+          number: cleanNumber
+        },
+        900
+      );
+
       return NextResponse.json({
         success: true,
         verified: true,
         code: 'VERIFIED_SUCCESS',
         message: result.message || 'পেমেন্ট সফলভাবে যাচাই হয়েছে।',
         data: result.data,
+        verification_token,
         sender: senderKey,
         number: cleanNumber,
         amount: numAmount

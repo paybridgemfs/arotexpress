@@ -1,109 +1,7 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 
-interface CachedStoreData {
-  groups: any[];
-  categories: any[];
-  settings: any;
-  footerSettings?: any;
-  paymentMethods: any[];
-  deliveryAreas: any[];
-  packageProducts?: any[];
-  defaultDeliveryFee: number;
-  timestamp: number;
-}
-
-const CACHE_STORAGE_KEY = 'arot_store_cache_v4';
 const DEDUPE_INTERVAL_MS = 5000; // 5 seconds deduplication window
-
-let memoryCache: CachedStoreData | null = null;
-
-// Helper to sanitize any legacy broken image URLs from cache or API
-const sanitizeItemImages = (data: CachedStoreData): CachedStoreData => {
-  if (!data) return data;
-  if (Array.isArray(data.categories)) {
-    data.categories = data.categories.map((c: any) => {
-      let icon = c.icon;
-      if (typeof icon === 'string' && icon.includes('pngimg.com')) {
-        icon = '';
-      }
-      const brands = Array.isArray(c.brands)
-        ? c.brands.map((b: any) => ({
-            ...b,
-            image: typeof b.image === 'string' && b.image.includes('pngimg.com') ? '' : b.image
-          }))
-        : [];
-      return { ...c, icon, brands };
-    });
-  }
-  return data;
-};
-
-const getInitialCache = (): CachedStoreData | null => {
-  if (memoryCache && Array.isArray(memoryCache.categories) && memoryCache.categories.length > 0) {
-    return sanitizeItemImages(memoryCache);
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      // Clear all legacy caches
-      ['arot_store_cache_v1', 'arot_store_cache_v2', 'arot_store_cache'].forEach(k => {
-        try {
-          sessionStorage.removeItem(k);
-          localStorage.removeItem(k);
-        } catch {}
-      });
-
-      // Check sessionStorage first for tab-scoped freshness
-      const rawSession = sessionStorage.getItem(CACHE_STORAGE_KEY);
-      if (rawSession) {
-        const parsed = JSON.parse(rawSession);
-        if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-          if (parsed.settings) {
-            delete parsed.settings.is_maintenance_mode;
-          }
-          const sanitized = sanitizeItemImages(parsed);
-          memoryCache = sanitized;
-          return sanitized;
-        }
-      }
-      // Fallback to localStorage for instant startup across sessions
-      const rawLocal = localStorage.getItem(CACHE_STORAGE_KEY);
-      if (rawLocal) {
-        const parsed = JSON.parse(rawLocal);
-        if (parsed && Array.isArray(parsed.categories) && parsed.categories.length > 0) {
-          if (parsed.settings) {
-            delete parsed.settings.is_maintenance_mode;
-          }
-          const sanitized = sanitizeItemImages(parsed);
-          memoryCache = sanitized;
-          return sanitized;
-        }
-      }
-    } catch (e) {
-      // Ignore parse or storage access errors
-    }
-  }
-  return null;
-};
-
-const saveCache = (data: CachedStoreData) => {
-  // Strip is_maintenance_mode from offline/persistent caches so stale maintenance states never flash
-  const cleanSettings = data.settings ? { ...data.settings } : data.settings;
-  if (cleanSettings && 'is_maintenance_mode' in cleanSettings) {
-    delete cleanSettings.is_maintenance_mode;
-  }
-  const cleanData = { ...data, settings: cleanSettings };
-  memoryCache = cleanData;
-  if (typeof window !== 'undefined') {
-    try {
-      const serialized = JSON.stringify(cleanData);
-      sessionStorage.setItem(CACHE_STORAGE_KEY, serialized);
-      localStorage.setItem(CACHE_STORAGE_KEY, serialized);
-    } catch (e) {
-      // Ignore storage quota errors
-    }
-  }
-};
 
 function hasDataChanged(prev: any, next: any): boolean {
   if (prev === next) return false;
@@ -167,7 +65,7 @@ export function StoreDataProvider({
   const [paymentMethods, setPaymentMethods] = useState<any[]>(() => initialData?.paymentMethods || []);
   const [deliveryAreas, setDeliveryAreas] = useState<any[]>(() => initialData?.deliveryAreas || []);
   const [packageProducts, setPackageProducts] = useState<any[]>(() => initialData?.packageProducts || []);
-  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(() => initialData?.defaultDeliveryFee ?? 60);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(() => initialData?.defaultDeliveryFee ?? 0);
 
   // Sync settings immediately if SSR initialData has maintenance mode or new settings
   useEffect(() => {
@@ -177,7 +75,7 @@ export function StoreDataProvider({
   }, [initialData?.settings]);
 
   // If SSR data is present, loading is false so SSR matches initial client render seamlessly
-  const hasSSRData = Array.isArray(initialData?.categories) && initialData.categories.length > 0;
+  const hasSSRData = Boolean(initialData);
   const [loading, setLoading] = useState<boolean>(() => !hasSSRData);
   const [isRevalidating, setIsRevalidating] = useState<boolean>(false);
   const [activeGroupTab, setActiveGroupTab] = useState<string>('');
@@ -185,7 +83,8 @@ export function StoreDataProvider({
   const [lastOrder, setLastOrder] = useState<any>(null);
 
   const isFetchingRef = useRef<boolean>(false);
-  const lastFetchTimeRef = useRef<number>(0);
+  // If SSR already provided fresh data, seed lastFetchTimeRef so mount doesn't fire 6 redundant requests immediately
+  const lastFetchTimeRef = useRef<number>(hasSSRData ? Date.now() : 0);
 
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
@@ -204,10 +103,6 @@ export function StoreDataProvider({
   const defaultDeliveryFeeRef = useRef(defaultDeliveryFee);
   defaultDeliveryFeeRef.current = defaultDeliveryFee;
 
-  // Stale-While-Revalidate fetch logic:
-  // 1. If cached data is present, keep UI responsive and visible immediately (loading=false)
-  // 2. Perform background revalidation fetch to get latest products, prices, and settings
-  // 3. Only trigger component updates if newly fetched data is actually different
   const fetchData = useCallback(async (force: boolean = false) => {
     const now = Date.now();
 
@@ -222,9 +117,8 @@ export function StoreDataProvider({
     }
 
     isFetchingRef.current = true;
-    const hasExistingData = categoriesRef.current.length > 0 || groupsRef.current.length > 0;
+    const hasExistingData = categoriesRef.current.length > 0 || groupsRef.current.length > 0 || settingsRef.current !== null;
 
-    // If there is no existing data at all, show initial skeleton/loading
     if (!hasExistingData) {
       setLoading(true);
     } else {
@@ -241,20 +135,10 @@ export function StoreDataProvider({
         fetch('/api/package-products')
       ]);
 
-      let newGroups = groupsRef.current;
-      let newCategories = categoriesRef.current;
-      let newSettings = settingsRef.current;
-      let newFooterSettings = footerSettingsRef.current;
-      let newPaymentMethods = paymentMethodsRef.current;
-      let newDeliveryAreas = deliveryAreasRef.current;
-      let newPackageProducts = packageProductsRef.current;
-      let newDeliveryFee = defaultDeliveryFeeRef.current;
-
       if (pkgRes && pkgRes.ok) {
         const pkgData = await pkgRes.json();
         const fetchedPkg = Array.isArray(pkgData.products) ? pkgData.products : [];
         if (hasDataChanged(packageProductsRef.current, fetchedPkg)) {
-          newPackageProducts = fetchedPkg;
           setPackageProducts(fetchedPkg);
         }
       }
@@ -274,15 +158,11 @@ export function StoreDataProvider({
             : []
         }));
 
-        if (fetchedCats.length > 0 || fetchedGroups.length > 0) {
-          if (hasDataChanged(groupsRef.current, fetchedGroups)) {
-            newGroups = fetchedGroups;
-            setGroups(fetchedGroups);
-          }
-          if (hasDataChanged(categoriesRef.current, fetchedCats)) {
-            newCategories = fetchedCats;
-            setCategories(fetchedCats);
-          }
+        if (hasDataChanged(groupsRef.current, fetchedGroups)) {
+          setGroups(fetchedGroups);
+        }
+        if (hasDataChanged(categoriesRef.current, fetchedCats)) {
+          setCategories(fetchedCats);
         }
       }
 
@@ -290,11 +170,9 @@ export function StoreDataProvider({
         const setData = await setRes.json();
         if (setData && typeof setData === 'object') {
           if (hasDataChanged(settingsRef.current, setData)) {
-            newSettings = setData;
             setSettings(setData);
           }
           if (typeof setData.default_delivery_fee === 'number' && defaultDeliveryFeeRef.current !== setData.default_delivery_fee) {
-            newDeliveryFee = setData.default_delivery_fee;
             setDefaultDeliveryFee(setData.default_delivery_fee);
           }
         }
@@ -304,7 +182,6 @@ export function StoreDataProvider({
         const footData = await footRes.json();
         if (footData && typeof footData === 'object') {
           if (hasDataChanged(footerSettingsRef.current, footData)) {
-            newFooterSettings = footData;
             setFooterSettings(footData);
           }
         }
@@ -314,7 +191,6 @@ export function StoreDataProvider({
         const payData = await payRes.json();
         if (Array.isArray(payData)) {
           if (hasDataChanged(paymentMethodsRef.current, payData)) {
-            newPaymentMethods = payData;
             setPaymentMethods(payData);
           }
         }
@@ -325,33 +201,17 @@ export function StoreDataProvider({
         if (areaData) {
           const areas = Array.isArray(areaData.areas) ? areaData.areas : [];
           if (hasDataChanged(deliveryAreasRef.current, areas)) {
-            newDeliveryAreas = areas;
             setDeliveryAreas(areas);
           }
           if (typeof areaData.default_delivery_fee === 'number' && defaultDeliveryFeeRef.current !== areaData.default_delivery_fee) {
-            newDeliveryFee = areaData.default_delivery_fee;
             setDefaultDeliveryFee(areaData.default_delivery_fee);
           }
         }
       }
 
-      // Persist latest data to memoryCache and local/session storage
-      saveCache({
-        groups: newGroups,
-        categories: newCategories,
-        settings: newSettings,
-        footerSettings: newFooterSettings,
-        paymentMethods: newPaymentMethods,
-        deliveryAreas: newDeliveryAreas,
-        packageProducts: newPackageProducts,
-        defaultDeliveryFee: newDeliveryFee,
-        timestamp: Date.now()
-      });
-
       lastFetchTimeRef.current = Date.now();
     } catch (err) {
-      console.error('StoreDataContext stale-while-revalidate error:', err);
-      // Even if network fails, existing cached data remains seamlessly available to the user
+      console.error('StoreDataContext fetch error:', err);
     } finally {
       isFetchingRef.current = false;
       setLoading(false);

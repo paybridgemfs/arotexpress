@@ -36,6 +36,7 @@ import { useAuth } from '../context/AuthContext';
 import { useStoreData } from '../context/StoreDataContext';
 import { useCart } from '../context/CartContext';
 import { useConfirm } from '../context/ConfirmContext.jsx';
+import { copyToClipboard } from '../utils/clipboard.js';
 import Footer from './Footer.jsx';
 
 const TRUST_ICON_OPTIONS = [
@@ -205,13 +206,17 @@ export default function AdminFooterSettings() {
   };
 
   // Copy all subscriber emails
-  const handleCopyAllEmails = () => {
+  const handleCopyAllEmails = async () => {
     if (!subscribers.length) return;
     const emailList = subscribers.map((s) => s.contact).join(', ');
-    navigator.clipboard.writeText(emailList);
-    setCopiedEmails(true);
-    if (showToast) showToast('সকল সাবস্ক্রাইবার ইমেইল ক্লিপবোর্ডে কপি করা হয়েছে', 'success');
-    setTimeout(() => setCopiedEmails(false), 2500);
+    const ok = await copyToClipboard(emailList);
+    if (ok) {
+      setCopiedEmails(true);
+      if (showToast) showToast('সকল সাবস্ক্রাইবার ইমেইল ক্লিপবোর্ডে কপি করা হয়েছে', 'success');
+      setTimeout(() => setCopiedEmails(false), 2500);
+    } else if (showToast) {
+      showToast('কপি করতে সমস্যা হয়েছে', 'error');
+    }
   };
 
   // Add manual subscriber for testing

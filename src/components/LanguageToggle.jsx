@@ -118,35 +118,37 @@ export default function LanguageToggle({ className = '', style = {} }) {
       document.head.appendChild(styleTag);
     }
 
-    // Force top to 0px and remove any skiptranslate banner injected after translation
-    const suppressGoogleBanner = () => {
-      if (document.body.style.top && document.body.style.top !== '0px') {
-        document.body.style.top = '0px';
-      }
-      if (document.documentElement.style.top && document.documentElement.style.top !== '0px') {
-        document.documentElement.style.top = '0px';
-      }
+    // Force top to 0px and remove any skiptranslate banner injected after translation (singleton observer across all instances)
+    if (!window.__arotTranslateBannerGuard) {
+      const suppressGoogleBanner = () => {
+        if (document.body.style.top && document.body.style.top !== '0px') {
+          document.body.style.top = '0px';
+        }
+        if (document.documentElement.style.top && document.documentElement.style.top !== '0px') {
+          document.documentElement.style.top = '0px';
+        }
 
-      // Hide all Google skiptranslate and banner frames
-      const frames = document.querySelectorAll(
-        'body > .skiptranslate, iframe.goog-te-banner-frame, iframe[id*=":1.container"], .VIpgJd-ZVi9od-ORHb-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf'
-      );
-      frames.forEach((frame) => {
-        frame.style.setProperty('display', 'none', 'important');
-        frame.style.setProperty('visibility', 'hidden', 'important');
-        frame.style.setProperty('height', '0px', 'important');
-        frame.style.setProperty('max-height', '0px', 'important');
-      });
-    };
+        const frames = document.querySelectorAll(
+          'body > .skiptranslate, iframe.goog-te-banner-frame, iframe[id*=":1.container"], .VIpgJd-ZVi9od-ORHb-OEVmcd, .VIpgJd-ZVi9od-aZ2wEe-wOHMyf'
+        );
+        frames.forEach((frame) => {
+          if (frame.style.display !== 'none') {
+            frame.style.setProperty('display', 'none', 'important');
+            frame.style.setProperty('visibility', 'hidden', 'important');
+            frame.style.setProperty('height', '0px', 'important');
+            frame.style.setProperty('max-height', '0px', 'important');
+          }
+        });
+      };
 
-    const interval = setInterval(suppressGoogleBanner, 100);
-    const observer = new MutationObserver(suppressGoogleBanner);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+      suppressGoogleBanner();
+      const observer = new MutationObserver(suppressGoogleBanner);
+      observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+      window.__arotTranslateBannerGuard = observer;
+    }
 
     return () => {
-      clearInterval(interval);
-      observer.disconnect();
       window.removeEventListener('arot_language_synced', handleSync);
       window.removeEventListener('storage', checkCurrentLang);
     };
@@ -211,14 +213,13 @@ export default function LanguageToggle({ className = '', style = {} }) {
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          background: 'var(--md-surface-container-high, #EEF2F6)',
-          border: '1px solid var(--md-outline-variant, #CBD5E1)',
-          borderRadius: '9999px',
+          background: '#F4F7F5',
+          border: '1px solid var(--rule)',
+          borderRadius: '8px',
           padding: '2px',
           cursor: 'pointer',
           position: 'relative',
           userSelect: 'none',
-          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)',
           flexShrink: 0,
           ...style
         }}
@@ -235,17 +236,16 @@ export default function LanguageToggle({ className = '', style = {} }) {
             position: 'relative',
             zIndex: 2,
             border: 'none',
-            background: currentLang === 'bn' ? 'var(--green, #006C4C)' : 'transparent',
-            color: currentLang === 'bn' ? '#FFFFFF' : 'var(--text, #334155)',
-            fontWeight: currentLang === 'bn' ? 700 : 600,
+            background: currentLang === 'bn' ? 'var(--green)' : 'transparent',
+            color: currentLang === 'bn' ? '#FFFFFF' : 'var(--ink-secondary)',
+            fontWeight: 700,
             fontSize: '11.5px',
-            padding: '3px 9px',
-            borderRadius: '9999px',
+            padding: '4px 9px',
+            borderRadius: '6px',
             cursor: 'pointer',
-            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-            lineHeight: 1.3,
-            boxShadow: currentLang === 'bn' ? '0 1px 4px rgba(0, 108, 76, 0.35)' : 'none',
-            fontFamily: 'var(--font-bn, serif)'
+            transition: 'background 0.15s ease, color 0.15s ease',
+            lineHeight: 1.25,
+            fontFamily: 'var(--font-sans)'
           }}
           title="বাংলা ভাষায় দেখুন"
           aria-pressed={currentLang === 'bn'}
@@ -263,18 +263,17 @@ export default function LanguageToggle({ className = '', style = {} }) {
             position: 'relative',
             zIndex: 2,
             border: 'none',
-            background: currentLang === 'en' ? 'var(--green, #006C4C)' : 'transparent',
-            color: currentLang === 'en' ? '#FFFFFF' : 'var(--text, #334155)',
-            fontWeight: currentLang === 'en' ? 700 : 600,
+            background: currentLang === 'en' ? 'var(--green)' : 'transparent',
+            color: currentLang === 'en' ? '#FFFFFF' : 'var(--ink-secondary)',
+            fontWeight: 700,
             fontSize: '11px',
-            padding: '3px 8px',
-            borderRadius: '9999px',
+            padding: '4px 8px',
+            borderRadius: '6px',
             cursor: 'pointer',
-            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-            lineHeight: 1.3,
-            boxShadow: currentLang === 'en' ? '0 1px 4px rgba(0, 108, 76, 0.35)' : 'none',
-            letterSpacing: '0.3px',
-            fontFamily: 'var(--font-en, sans-serif)'
+            transition: 'background 0.15s ease, color 0.15s ease',
+            lineHeight: 1.25,
+            letterSpacing: '0.02em',
+            fontFamily: 'var(--font-sans)'
           }}
           title="View in English"
           aria-pressed={currentLang === 'en'}

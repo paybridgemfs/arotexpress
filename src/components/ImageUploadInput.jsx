@@ -1,5 +1,5 @@
 "use client";
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { UploadCloud, X, Check, Image as ImageIcon } from 'lucide-react';
 
 /**
@@ -19,13 +19,36 @@ export default function ImageUploadInput({
   style = {}
 }) {
   const fileInputRef = useRef(null);
+  const blobUrlRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  const createTrackedPreview = (selectedFile) => {
+    if (blobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(blobUrlRef.current);
+      } catch {}
+    }
+    const nextUrl = URL.createObjectURL(selectedFile);
+    blobUrlRef.current = nextUrl;
+    return nextUrl;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) {
+        try {
+          URL.revokeObjectURL(blobUrlRef.current);
+        } catch {}
+        blobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // Handle native file selection
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0];
     if (selected) {
-      const localPreview = URL.createObjectURL(selected);
+      const localPreview = createTrackedPreview(selected);
       if (onFileSelect) {
         onFileSelect(selected, localPreview);
       }
@@ -56,7 +79,7 @@ export default function ImageUploadInput({
 
     const droppedFile = e.dataTransfer.files?.[0];
     if (droppedFile && droppedFile.type.startsWith('image/')) {
-      const localPreview = URL.createObjectURL(droppedFile);
+      const localPreview = createTrackedPreview(droppedFile);
       if (onFileSelect) {
         onFileSelect(droppedFile, localPreview);
       }
@@ -150,7 +173,8 @@ export default function ImageUploadInput({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
           {/* Badge indicator */}
           <span
-            onClick={() => {
+            onClick={(e) => {
+              e.stopPropagation();
               if (!disabled && fileInputRef.current) {
                 fileInputRef.current.click();
               }

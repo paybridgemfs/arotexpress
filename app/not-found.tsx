@@ -3,10 +3,14 @@ import React from 'react';
 import Link from 'next/link';
 import { ShoppingBag, ArrowLeft, Home, Search, AlertCircle } from 'lucide-react';
 
+import { useStoreData } from '@/src/context/StoreDataContext';
+
 export default function NotFound() {
+  const { settings } = useStoreData();
   React.useEffect(() => {
-    document.title = 'পৃষ্ঠাটি খুঁজে পাওয়া যায়নি (404) — আড়ৎ এক্সপ্রেস';
-  }, []);
+    const siteName = (settings?.site_name || '').trim();
+    document.title = siteName ? `পৃষ্ঠাটি খুঁজে পাওয়া যায়নি (404) — ${siteName}` : 'পৃষ্ঠাটি খুঁজে পাওয়া যায়নি (404)';
+  }, [settings?.site_name]);
   return (
     <div
       style={{

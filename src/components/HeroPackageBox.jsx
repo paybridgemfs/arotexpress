@@ -16,7 +16,7 @@ import { usePackageBox } from '../context/PackageBoxContext.jsx';
 
 export default function HeroPackageBox() {
   const router = useRouter();
-  const { packageProducts = [], settings = {} } = useStoreData();
+  const { packageProducts = [], categories = [], settings = {} } = useStoreData();
   const { showToast } = useCart();
   const {
     packageQuantities,
@@ -25,6 +25,46 @@ export default function HeroPackageBox() {
     increment,
     decrement
   } = usePackageBox();
+
+  // Map linked catalog products by ID and name for live stock / force_stock_out validation
+  const catalogStockMap = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
+    (Array.isArray(categories) ? categories : []).forEach((cat) => {
+      (Array.isArray(cat.brands) ? cat.brands : []).forEach((b) => {
+        if (b.id != null) byId.set(String(b.id), b);
+        if (b.name) byName.set(String(b.name).trim().toLowerCase(), b);
+      });
+    });
+    return { byId, byName };
+  }, [categories]);
+
+  const getProductStockMeta = (prod) => {
+    const linked =
+      (prod.product_id != null && catalogStockMap.byId.get(String(prod.product_id))) ||
+      (prod.product_name && catalogStockMap.byName.get(String(prod.product_name).trim().toLowerCase())) ||
+      null;
+    if (!linked) {
+      return { isOutOfStock: false, maxStock: null };
+    }
+    const numStock = linked.stock !== undefined && linked.stock !== null ? Number(linked.stock) : null;
+    const isOutOfStock = Boolean(linked.force_stock_out) || (numStock !== null && numStock <= 0);
+    return { isOutOfStock, maxStock: numStock };
+  };
+
+  const handleSafeIncrement = (prod) => {
+    const { isOutOfStock, maxStock } = getProductStockMeta(prod);
+    if (isOutOfStock) {
+      showToast(`${prod.product_name} বর্তমানে স্টক শেষ`);
+      return;
+    }
+    const currentQty = getQty(prod.id);
+    if (maxStock !== null && currentQty >= maxStock) {
+      showToast(`${prod.product_name} সর্বোচ্চ ${toBengaliNumber(maxStock)}টি স্টকে রয়েছে`);
+      return;
+    }
+    increment(prod.id);
+  };
 
   // Minimum distinct package products required as configured by admin
   const minItems = Math.max(1, parseInt(settings?.package_min_items || 1, 10));
@@ -95,6 +135,20 @@ export default function HeroPackageBox() {
       return;
     }
 
+    for (const item of selectedItems) {
+      const prod = activeProducts.find((p) => p.id === item.packageProductId);
+      if (!prod) continue;
+      const { isOutOfStock, maxStock } = getProductStockMeta(prod);
+      if (isOutOfStock) {
+        showToast(`${prod.product_name} বর্তমানে স্টক শেষ — অনুগ্রহ করে এটি বাদ দিন`);
+        return;
+      }
+      if (maxStock !== null && item.qty > maxStock) {
+        showToast(`${prod.product_name} স্টকে মাত্র ${toBengaliNumber(maxStock)}টি আছে`);
+        return;
+      }
+    }
+
     try {
       const packageOrderPayload = {
         items: selectedItems,
@@ -128,43 +182,44 @@ export default function HeroPackageBox() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: 'easeOut' }}
       style={{
-        background: '#ffffff',
-        borderRadius: '12px',
+        background: '#FFFFFF',
+        borderRadius: '14px',
         border: '1px solid var(--rule)',
-        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.04)',
+        boxShadow: 'var(--shadow-sm)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
         width: '100%',
-        maxWidth: '520px',
+        maxWidth: '540px',
         fontSize: '14px'
       }}
     >
-      {/* Minimalist Box Header */}
+      {/* Crisp Supermarket Box Header */}
       <div
         style={{
-          padding: '8px 12px',
+          padding: '10px 14px',
           borderBottom: '1px solid var(--rule)',
-          background: '#fafafa',
+          background: '#F4F7F5',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
           gap: '8px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <Package size={14} style={{ color: '#006C4C', flexShrink: 0 }} />
-          <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <Package size={15} style={{ color: 'var(--green)', flexShrink: 0 }} />
+          <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--ink)' }}>
           আড়ৎ মূল্য পেতে প্রি-অর্ডার করুন
           </span>
           <span
             style={{
-              fontSize: '10px',
+              fontSize: '10.5px',
               fontWeight: '600',
-              color: minItems > 1 ? '#006C4C' : 'var(--muted)',
-              background: minItems > 1 ? '#e8f5ee' : '#f1f5f9',
-              padding: '1px 6px',
-              borderRadius: '4px'
+              color: minItems > 1 ? 'var(--green)' : 'var(--muted)',
+              background: minItems > 1 ? 'var(--green-mist)' : '#E5E9E7',
+              padding: '2px 7px',
+              borderRadius: '5px'
             }}
           >
             কমপক্ষে {toBengaliNumber(minItems)}টি ভিন্ন পণ্য
@@ -174,12 +229,14 @@ export default function HeroPackageBox() {
         {(
           <span
             style={{
-              fontSize: '10.5px',
+              fontSize: '11px',
               fontWeight: '700',
-              color: '#006C4C',
-              background: 'rgba(0, 108, 76, 0.08)',
+              fontVariantNumeric: 'tabular-nums',
+              color: 'var(--green-dark)',
+              background: 'var(--green-mist)',
+              border: '1px solid rgba(11, 110, 79, 0.16)',
               padding: '2px 8px',
-              borderRadius: '12px'
+              borderRadius: '6px'
             }}
           >
             সাশ্রয়: ৳{toBengaliNumber(totalSavings)}
@@ -199,15 +256,20 @@ export default function HeroPackageBox() {
       >
         {/* Side 1: Products 1 to 5 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
-          {sideAProducts.map((prod) => (
-            <PackageProductRow
-              key={`pkg-sideA-${prod.slot_number || prod.id}`}
-              product={prod}
-              qty={getQty(prod.id)}
-              onInc={() => increment(prod.id)}
-              onDec={() => decrement(prod.id)}
-            />
-          ))}
+          {sideAProducts.map((prod) => {
+            const { isOutOfStock, maxStock } = getProductStockMeta(prod);
+            return (
+              <PackageProductRow
+                key={`pkg-sideA-${prod.slot_number || prod.id}`}
+                product={prod}
+                qty={getQty(prod.id)}
+                isOutOfStock={isOutOfStock}
+                maxStock={maxStock}
+                onInc={() => handleSafeIncrement(prod)}
+                onDec={() => decrement(prod.id)}
+              />
+            );
+          })}
         </div>
 
         {/* Side 2: Products 6 to 10 */}
@@ -221,41 +283,47 @@ export default function HeroPackageBox() {
             paddingLeft: '8px'
           }}
         >
-          {sideBProducts.map((prod) => (
-            <PackageProductRow
-              key={`pkg-sideB-${prod.slot_number || prod.id}`}
-              product={prod}
-              qty={getQty(prod.id)}
-              onInc={() => increment(prod.id)}
-              onDec={() => decrement(prod.id)}
-            />
-          ))}
+          {sideBProducts.map((prod) => {
+            const { isOutOfStock, maxStock } = getProductStockMeta(prod);
+            return (
+              <PackageProductRow
+                key={`pkg-sideB-${prod.slot_number || prod.id}`}
+                product={prod}
+                qty={getQty(prod.id)}
+                isOutOfStock={isOutOfStock}
+                maxStock={maxStock}
+                onInc={() => handleSafeIncrement(prod)}
+                onDec={() => decrement(prod.id)}
+              />
+            );
+          })}
         </div>
       </div>
 
-      {/* Minimal Box Footer */}
+      {/* Crisp Box Footer */}
       <div
         style={{
           borderTop: '1px solid var(--rule)',
-          background: '#fafafa',
-          padding: '8px 12px',
+          background: '#F8FAF9',
+          padding: '10px 14px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          flexWrap: 'wrap',
           gap: '8px'
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px' }}>
-            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>মোট:</span>
-            <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text)' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '11.5px', color: 'var(--muted)', fontWeight: 600 }}>মোট:</span>
+            <span style={{ fontSize: '16px', fontWeight: '800', color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>
               ৳{toBengaliNumber(packageTotal)}
             </span>
             {distinctProductsCount > 0 && (
               <span
                 style={{
                   fontSize: '11.5px',
-                  color: canOrder ? '#006C4C' : '#dc2626',
+                  color: canOrder ? 'var(--green)' : '#DC2626',
                   fontWeight: '600'
                 }}
               >
@@ -271,19 +339,18 @@ export default function HeroPackageBox() {
           disabled={!canOrder}
           title={!canOrder ? `কমপক্ষে ${toBengaliNumber(minItems)}টি ভিন্ন পণ্য নির্বাচন করুন` : 'প্যাকেজ অর্ডার সম্পন্ন করতে চেকআউট করুন'}
           style={{
-            padding: '6px 14px',
-            background: canOrder ? '#006C4C' : '#e2e8f0',
-            color: canOrder ? '#ffffff' : '#64748B',
+            padding: '8px 14px',
+            background: canOrder ? 'var(--green)' : '#E5E9E7',
+            color: canOrder ? '#FFFFFF' : '#6B7280',
             border: 'none',
-            borderRadius: '6px',
-            fontSize: '12px',
+            borderRadius: '8px',
+            fontSize: '12.5px',
             fontWeight: '700',
             cursor: canOrder ? 'pointer' : 'not-allowed',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '5px',
-            transition: 'all 0.18s ease',
-            boxShadow: canOrder ? '0 2px 6px rgba(0, 108, 76, 0.25)' : 'none'
+            gap: '6px',
+            transition: 'background 0.15s ease'
           }}
         >
           <span>
@@ -293,7 +360,7 @@ export default function HeroPackageBox() {
               ? 'পণ্য সিলেক্ট করুন'
               : `কমপক্ষে ${toBengaliNumber(minItems)}টি ভিন্ন পণ্য নিন`}
           </span>
-          <ArrowRight size={13} color={canOrder ? '#ffffff' : '#64748B'} />
+          <ArrowRight size={14} color={canOrder ? '#FFFFFF' : '#6B7280'} />
         </button>
       </div>
     </motion.div>
@@ -301,10 +368,11 @@ export default function HeroPackageBox() {
 }
 
 // Compact, Minimal Product Row with Guaranteed High-Contrast Stepper
-function PackageProductRow({ product, qty, onInc, onDec }) {
+function PackageProductRow({ product, qty, isOutOfStock = false, maxStock = null, onInc, onDec }) {
   const regPrice = Number(product.regular_price) || 0;
   const fnlPrice = Number(product.final_price) || Math.max(0, regPrice - (Number(product.discount_amount) || 0));
   const isSelected = qty > 0;
+  const atStockLimit = isOutOfStock || (maxStock !== null && qty >= maxStock);
 
   return (
     <div
@@ -312,23 +380,24 @@ function PackageProductRow({ product, qty, onInc, onDec }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '3px 5px',
-        borderRadius: '5px',
-        background: isSelected ? 'rgba(0, 108, 76, 0.05)' : 'transparent',
-        border: `1px solid ${isSelected ? 'rgba(0, 108, 76, 0.25)' : 'transparent'}`,
-        transition: 'all 0.12s ease',
+        padding: '4px 6px',
+        borderRadius: '7px',
+        background: isSelected ? 'var(--green-mist)' : 'transparent',
+        border: `1px solid ${isSelected ? 'rgba(11, 110, 79, 0.25)' : 'transparent'}`,
+        opacity: isOutOfStock ? 0.65 : 1,
+        transition: 'background 0.14s ease, border-color 0.14s ease',
         minWidth: 0,
-        gap: '4px'
+        gap: '6px'
       }}
     >
       {/* Product Name & Pricing */}
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
         <span
           style={{
-            fontSize: '13px',
-            fontWeight: isSelected ? '600' : '500',
-            color: 'var(--text)',
-            lineHeight: '1.2',
+            fontSize: '12.5px',
+            fontWeight: isSelected ? '700' : '600',
+            color: 'var(--ink)',
+            lineHeight: '1.25',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis'
@@ -337,17 +406,17 @@ function PackageProductRow({ product, qty, onInc, onDec }) {
         >
           {product.product_name}
         </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
           {regPrice > fnlPrice && (
-            <span style={{ fontSize: '11px', textDecoration: 'line-through', color: 'var(--muted)' }}>
+            <span style={{ fontSize: '10.5px', textDecoration: 'line-through', color: 'var(--muted)' }}>
               ৳{toBengaliNumber(regPrice)}
             </span>
           )}
           <span
             style={{
-              fontSize: '13px',
+              fontSize: '12.5px',
               fontWeight: '700',
-              color: isSelected ? '#006C4C' : 'var(--text)'
+              color: isSelected ? 'var(--green)' : 'var(--ink)'
             }}
           >
             ৳{toBengaliNumber(fnlPrice)}
@@ -358,73 +427,93 @@ function PackageProductRow({ product, qty, onInc, onDec }) {
         </div>
       </div>
 
-      {/* Stepper Controls (- / +) */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '2px',
-          background: '#f8fafc',
-          borderRadius: '4px',
-          padding: '1px',
-          border: '1px solid #e2e8f0',
-          flexShrink: 0
-        }}
-      >
-        <button
-          type="button"
-          onClick={onDec}
-          disabled={qty === 0}
-          title="পরিমাণ কমান"
-          style={{
-            width: '20px',
-            height: '20px',
-            borderRadius: '3px',
-            border: qty > 0 ? '1px solid #cbd5e1' : 'none',
-            background: qty > 0 ? '#ffffff' : 'transparent',
-            cursor: qty > 0 ? 'pointer' : 'default',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 0
-          }}
-        >
-          <Minus size={11} color={qty > 0 ? '#191C1B' : '#cbd5e1'} strokeWidth={2.2} />
-        </button>
-
+      {/* Stepper Controls (- / +) or Out-of-Stock Badge */}
+      {isOutOfStock && qty === 0 ? (
         <span
           style={{
-            minWidth: '16px',
-            textAlign: 'center',
-            fontSize: '11px',
+            fontSize: '10px',
             fontWeight: '700',
-            color: isSelected ? '#006C4C' : 'var(--muted)'
+            color: '#DC2626',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            padding: '2px 6px',
+            borderRadius: '5px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0
           }}
         >
-          {toBengaliNumber(qty)}
+          স্টক শেষ
         </span>
-
-        <button
-          type="button"
-          onClick={onInc}
-          title="পরিমাণ বাড়ান"
+      ) : (
+        <div
           style={{
-            width: '20px',
-            height: '20px',
-            borderRadius: '3px',
-            border: 'none',
-            background: isSelected ? '#006C4C' : '#e8f5ee',
-            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            padding: 0,
-            transition: 'background 0.15s ease'
+            gap: '2px',
+            background: '#F4F7F5',
+            borderRadius: '6px',
+            padding: '2px',
+            border: '1px solid var(--rule)',
+            flexShrink: 0
           }}
         >
-          <Plus size={11} color={isSelected ? '#ffffff' : '#006C4C'} strokeWidth={2.5} />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onDec}
+            disabled={qty === 0}
+            title="পরিমাণ কমান"
+            style={{
+              width: '23px',
+              height: '23px',
+              borderRadius: '4px',
+              border: qty > 0 ? '1px solid var(--rule)' : 'none',
+              background: qty > 0 ? '#FFFFFF' : 'transparent',
+              cursor: qty > 0 ? 'pointer' : 'default',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0
+            }}
+          >
+            <Minus size={11} color={qty > 0 ? '#111827' : '#9CA3AF'} strokeWidth={2.3} />
+          </button>
+
+          <span
+            style={{
+              minWidth: '18px',
+              textAlign: 'center',
+              fontSize: '11.5px',
+              fontWeight: '700',
+              fontVariantNumeric: 'tabular-nums',
+              color: isSelected ? 'var(--green)' : 'var(--muted)'
+            }}
+          >
+            {toBengaliNumber(qty)}
+          </span>
+
+          <button
+            type="button"
+            onClick={onInc}
+            disabled={atStockLimit}
+            title={isOutOfStock ? 'স্টক শেষ' : (atStockLimit ? 'সর্বোচ্চ স্টক সীমা' : 'পরিমাণ বাড়ান')}
+            style={{
+              width: '23px',
+              height: '23px',
+              borderRadius: '4px',
+              border: 'none',
+              background: atStockLimit ? '#E5E9E7' : (isSelected ? 'var(--green)' : 'var(--green-mist)'),
+              cursor: atStockLimit ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 0,
+              transition: 'background 0.15s ease'
+            }}
+          >
+            <Plus size={11} color={atStockLimit ? '#9CA3AF' : (isSelected ? '#FFFFFF' : '#0B6E4F')} strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

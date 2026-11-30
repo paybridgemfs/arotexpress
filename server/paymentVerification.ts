@@ -42,14 +42,17 @@ export function normalizePaymentSender(methodCodeOrName: string): string {
   if (str.includes('upay') || str.includes('উপায়')) {
     return 'upay';
   }
-  return 'bkash';
+  if (str.includes('bkash') || str.includes('বিকাশ')) {
+    return 'bkash';
+  }
+  return str;
 }
 
 /**
- * Default fallback credentials if not provided in DB or env
+ * Default fallback credentials from server environment variables
  */
-export const DEFAULT_PAYMENT_VERIFY_API_URL = 'https://online-3gfd.onrender.com/api/verify-payment';
-export const DEFAULT_PAYMENT_VERIFY_API_KEY = 'pay_live_cff299bf5ce51e06170fa843b135246ca702';
+export const DEFAULT_PAYMENT_VERIFY_API_URL = (process.env.PAYMENT_VERIFY_API_URL || '').trim();
+export const DEFAULT_PAYMENT_VERIFY_API_KEY = (process.env.PAYMENT_VERIFY_API_KEY || '').trim();
 
 /**
  * Executes a single HTTP POST request to the external verification server
@@ -90,15 +93,6 @@ async function callVerificationApi(
   }
 }
 
-/**
- * Verifies payment against the live gateway engine.
- * Supports polling checks (1 attempt) or retrying for final order confirmation.
- * Follows the API specification:
- * 200: VERIFIED_SUCCESS
- * 404: TRANSACTION_NOT_FOUND
- * 409: ALREADY_VERIFIED
- * 422: AMOUNT_MISMATCH
- */
 export async function verifyPaymentWithRetry(
   params: PaymentVerificationParams
 ): Promise<PaymentVerificationResult> {
@@ -138,7 +132,6 @@ export async function verifyPaymentWithRetry(
   const cleanSender = normalizePaymentSender(sender);
   const numAmount = Math.round(Number(amount) || 0);
 
-  // Per API doc: number: Required (or TrxID)
   if (!cleanNumber && !cleanTrxId) {
     return {
       success: false,
@@ -167,15 +160,15 @@ export async function verifyPaymentWithRetry(
   for (let attempt = 1; attempt <= attemptsToRun; attempt++) {
     attemptsMade = attempt;
     try {
-      console.log(`[PaymentVerify] Check ${attempt}/${attemptsToRun} - Sender: ${cleanSender}, Number: ${cleanNumber || 'N/A'}, TrxID: ${cleanTrxId || 'N/A'}, Amount: ${numAmount}`);
       const res = await callVerificationApi(targetApiUrl, targetApiKey, payload);
       lastResponse = res.data;
 
-      const responseCode = String(res.data?.code || (res.status === 200 ? 'VERIFIED_SUCCESS' : '')).trim();
+      const responseCode = String(res.data?.code || '').trim().toUpperCase();
+      const explicitSuccess =
+        responseCode === 'VERIFIED_SUCCESS' ||
+        (res.status === 200 && (res.data?.verified === true || res.data?.success === true) && !responseCode);
 
-      // 1. STRICT SUCCESS CASE: ONLY when response code is strictly "VERIFIED_SUCCESS" (HTTP 200)
-      if (responseCode === 'VERIFIED_SUCCESS' || res.status === 200) {
-        console.log(`[PaymentVerify] ✅ Verified successfully with VERIFIED_SUCCESS:`, res.data);
+      if (res.status === 200 && explicitSuccess) {
         return {
           success: true,
           verified: true,
@@ -187,9 +180,7 @@ export async function verifyPaymentWithRetry(
         };
       }
 
-      // 2. Fatal Rejection: ALREADY_VERIFIED (HTTP 409)
-      if (res.status === 409 || responseCode.toUpperCase() === 'ALREADY_VERIFIED') {
-        console.warn(`[PaymentVerify] 🚫 Transaction already verified (code: ${responseCode}):`, res.data);
+      if (res.status === 409 || responseCode === 'ALREADY_VERIFIED') {
         return {
           success: false,
           verified: false,
@@ -201,9 +192,7 @@ export async function verifyPaymentWithRetry(
         };
       }
 
-      // 3. Fatal Rejection: AMOUNT_MISMATCH (HTTP 422)
-      if (res.status === 422 || responseCode.toUpperCase() === 'AMOUNT_MISMATCH') {
-        console.warn(`[PaymentVerify] ⚠️ Amount mismatch (code: ${responseCode}):`, res.data);
+      if (res.status === 422 || responseCode === 'AMOUNT_MISMATCH') {
         const exp = res.data?.data?.expectedAmount || numAmount;
         const act = res.data?.data?.actualAmount;
         return {
@@ -217,21 +206,6 @@ export async function verifyPaymentWithRetry(
         };
       }
 
-      // 4. Pending / Not found yet (HTTP 404 or TRANSACTION_NOT_FOUND)
-      if (res.status === 404 || responseCode.toUpperCase() === 'TRANSACTION_NOT_FOUND') {
-        // Return not found for this polling tick
-        return {
-          success: false,
-          verified: false,
-          code: 'TRANSACTION_NOT_FOUND',
-          message: 'কোনো লেনদেন এখনও খুঁজে পাওয়া যায়নি। এসএমএস বা পেমেন্টের জন্য অপেক্ষা করা হচ্ছে...',
-          data: res.data?.data,
-          raw: res.data,
-          attemptsMade
-        };
-      }
-
-      // Unauthorized (HTTP 401 / 403)
       if (res.status === 401 || res.status === 403) {
         return {
           success: false,
@@ -243,13 +217,14 @@ export async function verifyPaymentWithRetry(
         };
       }
 
-      // If we got an unexpected response, record and check if retry is needed
+      // 404 / TRANSACTION_NOT_FOUND: continue loop if more retry attempts remain
+      if (res.status === 404 || responseCode === 'TRANSACTION_NOT_FOUND') {
+        lastResponse = { ...res.data, code: 'TRANSACTION_NOT_FOUND' };
+      }
     } catch (netErr: any) {
-      console.warn(`[PaymentVerify] Attempt ${attempt} network error:`, netErr.message);
-      lastResponse = { error: netErr.message };
+      lastResponse = { error: netErr.message, code: 'NETWORK_ERROR' };
     }
 
-    // Delay before next attempt if remaining
     if (attempt < attemptsToRun) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }

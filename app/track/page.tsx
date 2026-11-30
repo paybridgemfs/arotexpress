@@ -10,8 +10,8 @@ function TrackContent() {
   const { settings } = useStoreData();
 
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
-    const title = `লাইভ অর্ডার ট্র্যাকিং — ${siteName}`;
+    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '');
+    const title = siteName ? `লাইভ অর্ডার ট্র্যাকিং — ${siteName}` : 'লাইভ অর্ডার ট্র্যাকিং';
     if (document.title !== title) {
       document.title = title;
     }

@@ -3,8 +3,7 @@ import { getDB } from '@/app/lib/db';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { checkLoginRateLimit, recordLoginFailure, resetLoginRateLimit } from '@/app/lib/rateLimit';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arot_express_secret_key_2026';
+import { getJwtSecret } from '@/app/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
@@ -39,7 +38,7 @@ export async function POST(req: NextRequest) {
 
     const { password_hash, ...safeUser } = user;
     const tokenExpiry = rememberMe ? '30d' : '7d';
-    const token = jwt.sign({ id: safeUser.id, phone: safeUser.phone, role: 'user', name: safeUser.name }, JWT_SECRET, { expiresIn: tokenExpiry });
+    const token = jwt.sign({ id: safeUser.id, phone: safeUser.phone, role: 'user', name: safeUser.name }, getJwtSecret(), { expiresIn: tokenExpiry });
     return NextResponse.json({ user: safeUser, token });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

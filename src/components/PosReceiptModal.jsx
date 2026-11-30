@@ -67,14 +67,29 @@ export default function PosReceiptModal({ order, settings: initialSettings, onCl
   };
 
   // Dynamic values from database settings
-  const siteName = settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline = settings?.site_tagline || settings?.header_subtitle || 'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার';
-  const siteAddress = settings?.site_address || settings?.footer_address || 'ঢাকা, বাংলাদেশ';
-  const siteHelpline = settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
+  const siteName = settings?.site_name || '';
+  const siteTagline = settings?.site_tagline || settings?.header_subtitle || '';
+  const siteAddress = settings?.site_address || settings?.footer_address || '';
+  const siteHelpline = settings?.site_helpline || '';
   
-  const logoType = settings?.logo_type || 'text';
-  const logoTextBn = settings?.logo_text_bn || 'আ.এ';
+  const logoTextBn = settings?.logo_text_bn || '';
   const logoImageUrl = settings?.logo_image_url || '';
+
+  let receiptItems = [];
+  try {
+    receiptItems = Array.isArray(order.items_json)
+      ? order.items_json
+      : (typeof order.items_json === 'string' ? JSON.parse(order.items_json) : []);
+    if (!Array.isArray(receiptItems)) receiptItems = [];
+  } catch (e) {
+    receiptItems = [];
+  }
+
+  const pmLower = String(order.payment_method || '').toLowerCase().trim();
+  const isCod = pmLower === 'cod' || pmLower === 'cash' || pmLower.includes('ক্যাশ');
+  const isPaid =
+    String(order.payment_status || '').toLowerCase().trim() === 'paid' ||
+    (!isCod && Boolean(order.trx_id || order.payment_verified));
 
   return (
     <div className="pos-modal-overlay">
@@ -205,7 +220,10 @@ export default function PosReceiptModal({ order, settings: initialSettings, onCl
                 </tr>
               </thead>
               <tbody>
-                {order.items_json?.map((it, idx) => (
+                {receiptItems.map((it, idx) => {
+                  const unitPrice = Number(it.final_price ?? it.price) || 0;
+                  const qtyNum = Number(it.qty) || 1;
+                  return (
                   <tr key={idx}>
                     <td style={{ textAlign: 'left' }}>
                       <div style={{ fontWeight: 600 }}>
@@ -216,13 +234,14 @@ export default function PosReceiptModal({ order, settings: initialSettings, onCl
                     </td>
                     <td style={{ textAlign: 'center', fontSize: '11.5px' }}>{it.unit || '—'}</td>
                     <td style={{ textAlign: 'center', fontWeight: 600 }} className="mono">
-                      {formatStockDisplay(it.qty, it.unit)}
+                      {formatStockDisplay(qtyNum, it.unit)}
                     </td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }} className="mono">
-                      ৳{toBengaliNumber(it.price * it.qty)}
+                      ৳{toBengaliNumber(unitPrice * qtyNum)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
 
@@ -257,7 +276,7 @@ export default function PosReceiptModal({ order, settings: initialSettings, onCl
               <div className="pos-info-row">
                 <span className="label">পেমেন্ট মাধ্যম:</span>
                 <span className="val font-bold" style={{ textTransform: 'uppercase' }}>
-                  {order.payment_method === 'cod' ? 'ক্যাশ অন ডেলিভারি (COD)' : order.payment_method}
+                  {isCod ? 'ক্যাশ অন ডেলিভারি (COD)' : order.payment_method}
                 </span>
               </div>
               {order.trx_id && (
@@ -269,7 +288,7 @@ export default function PosReceiptModal({ order, settings: initialSettings, onCl
               <div className="pos-info-row">
                 <span className="label">পেমেন্ট অবস্থা:</span>
                 <span className="val font-semibold">
-                  {order.payment_method === 'cod' ? 'ডেলিভারির সময় নগদ প্রদেয়' : 'পরিশোধিত (Paid)'}
+                  {isPaid ? 'পরিশোধিত (Paid)' : (isCod ? 'ডেলিভারির সময় নগদ প্রদেয়' : 'অপেক্ষমান (Pending)')}
                 </span>
               </div>
             </div>

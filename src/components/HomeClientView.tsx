@@ -27,9 +27,9 @@ export default function HomeClientView() {
 
   // Synchronize Homepage document title immediately
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
-    const siteTagline = (settings && settings.site_tagline ? settings.site_tagline.trim() : '') || 'তাজা পাইকারি ও খুচরা মুদি বাজার';
-    const title = `${siteName} — ${siteTagline}`;
+    const siteName = settings && settings.site_name ? settings.site_name.trim() : '';
+    const siteTagline = settings && settings.site_tagline ? settings.site_tagline.trim() : '';
+    const title = siteName && siteTagline ? `${siteName} — ${siteTagline}` : (siteName || siteTagline);
     if (document.title !== title) {
       document.title = title;
     }

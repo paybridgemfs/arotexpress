@@ -2,11 +2,42 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDB } from '@/app/lib/db';
 import { authenticateToken } from '@/app/lib/auth';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const DBManager = await getDB();
+  const authResult = await authenticateToken(req);
+  const isAdmin = !authResult.error && (authResult.user as any)?.role === 'admin';
+
+  const rawGroups = DBManager.getGroups();
+  const rawCategories = DBManager.getCategories();
+
+  if (isAdmin) {
+    return NextResponse.json({
+      groups: rawGroups,
+      categories: rawCategories
+    });
+  }
+
+  const safeGroups = (rawGroups || []).map((g: any) => {
+    const { image_delete_url, ...rest } = g || {};
+    return rest;
+  });
+
+  const safeCategories = (rawCategories || []).map((c: any) => {
+    const { image_delete_url, ...restCat } = c || {};
+    return {
+      ...restCat,
+      brands: Array.isArray(restCat.brands)
+        ? restCat.brands.map((b: any) => {
+            const { cost_price, image_delete_url: _bDel, ...restBrand } = b || {};
+            return restBrand;
+          })
+        : []
+    };
+  });
+
   return NextResponse.json({
-    groups: DBManager.getGroups(),
-    categories: DBManager.getCategories()
+    groups: safeGroups,
+    categories: safeCategories
   });
 }
 

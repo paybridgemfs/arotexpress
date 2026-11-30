@@ -100,6 +100,24 @@ export default function AdminPackageOrders({
     }
   };
 
+  const parseItemsJson = (val) => {
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string') {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  };
+
+  const isCodPayment = (pm) => {
+    const p = String(pm || '').toLowerCase().trim();
+    return !p || p === 'cod' || p === 'cash' || p.includes('ক্যাশ');
+  };
+
   // Copy phone helper
   const handleCopyPhone = async (orderId, phone, e) => {
     if (e) {
@@ -393,9 +411,7 @@ export default function AdminPackageOrders({
           <div className="admin-orders-mobile-container">
             {paginatedOrders.map((o) => {
               const normStatus = normalizeStatus(o.status);
-              const itemsCount = Array.isArray(o.items_json)
-                ? o.items_json.length
-                : (typeof o.items_json === 'string' ? (JSON.parse(o.items_json) || []).length : 0);
+              const itemsCount = parseItemsJson(o.items_json).length;
 
               return (
                 <div key={o.id} className={`admin-order-card-mobile order-card-status-${normStatus}`}>
@@ -569,7 +585,7 @@ export default function AdminPackageOrders({
                         )}
                       </div>
                       <div className="payment-method-tag">
-                        {o.payment_method === 'cod' || !o.payment_method || o.payment_method.includes('ক্যাশ') ? (
+                        {isCodPayment(o.payment_method) ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <Banknote size={12} /> ক্যাশ অন ডেলিভারি
                           </span>
@@ -620,9 +636,7 @@ export default function AdminPackageOrders({
               <tbody>
                 {paginatedOrders.map((o) => {
                   const normStatus = normalizeStatus(o.status);
-                  const itemsList = Array.isArray(o.items_json)
-                    ? o.items_json
-                    : (typeof o.items_json === 'string' ? (JSON.parse(o.items_json) || []) : []);
+                  const itemsList = parseItemsJson(o.items_json);
 
                   return (
                     <tr key={o.id} className={`order-row-status-${normStatus}`} style={{ textAlign: 'center' }}>
@@ -1015,7 +1029,7 @@ export default function AdminPackageOrders({
                   onClick={() => {
                     const rider = deliveryRiders.find((r) => String(r.id) === String(selectedRiderId));
                     if (onAssignRider && rider) {
-                      onAssignRider(assignRiderModalOrder.id, rider.id);
+                      onAssignRider(assignRiderModalOrder.id, rider.id, deliveryNote);
                     } else if (onUpdateStatus) {
                       const riderInfo = rider ? {
                         delivery_rider_id: rider.id,
@@ -1268,7 +1282,7 @@ export default function AdminPackageOrders({
                 {/* 3. Items List */}
                 <div>
                   <h5 style={{ margin: '0 0 12px 0', fontSize: '14.5px', color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Package size={15}/> প্যাকেজের পণ্যসমূহ ({toBengaliNumber((Array.isArray(viewFullOrderModal.items_json) ? viewFullOrderModal.items_json : JSON.parse(viewFullOrderModal.items_json || '[]')).length)} টি)
+                    <Package size={15}/> প্যাকেজের পণ্যসমূহ ({toBengaliNumber(parseItemsJson(viewFullOrderModal.items_json).length)} টি)
                   </h5>
                   <div style={{ border: '1px solid var(--rule)', borderRadius: '6px', overflow: 'hidden' }}>
                     <table style={{ width: '100%', fontSize: '13.5px', borderCollapse: 'collapse' }}>
@@ -1279,7 +1293,10 @@ export default function AdminPackageOrders({
                         </tr>
                       </thead>
                       <tbody>
-                        {(Array.isArray(viewFullOrderModal.items_json) ? viewFullOrderModal.items_json : JSON.parse(viewFullOrderModal.items_json || '[]')).map((it, idx) => (
+                        {parseItemsJson(viewFullOrderModal.items_json).map((it, idx) => {
+                          const unitPrice = Number(it.final_price ?? it.price) || 0;
+                          const qty = Number(it.qty) || 1;
+                          return (
                           <tr key={idx} style={{ borderBottom: '1px solid var(--rule)' }}>
                             <td style={{ padding: '12px' }}>
                               <div style={{ fontWeight: 600, color: 'var(--ink)' }}>
@@ -1289,14 +1306,15 @@ export default function AdminPackageOrders({
                                 </span>
                               </div>
                               <div className="mono" style={{ fontSize: '12.5px', color: 'var(--muted)', marginTop: '4px' }}>
-                                {formatStockDisplay(it.qty, it.unit)} × ৳{toBengaliNumber(it.price)}
+                                {formatStockDisplay(qty, it.unit)} × ৳{toBengaliNumber(unitPrice)}
                               </div>
                             </td>
                             <td className="mono" style={{ padding: '12px', textAlign: 'right', fontWeight: 600, color: 'var(--ink)' }}>
-                              ৳{toBengaliNumber(it.price * it.qty)}
+                              ৳{toBengaliNumber(unitPrice * qty)}
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1312,14 +1330,14 @@ export default function AdminPackageOrders({
                     <div style={{ background: 'var(--paper)', padding: '16px', borderRadius: '6px', border: '1px solid var(--rule)' }}>
                       <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '8px' }}>পেমেন্ট মাধ্যম</div>
                       <div className="payment-type-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '6px 12px' }}>
-                        {viewFullOrderModal.payment_method === 'cod' || !viewFullOrderModal.payment_method || viewFullOrderModal.payment_method.includes('ক্যাশ') ? (
+                        {isCodPayment(viewFullOrderModal.payment_method) ? (
                           <><Banknote size={14}/> ক্যাশ অন ডেলিভারি</>
                         ) : (
                           <><CreditCard size={14}/> {viewFullOrderModal.payment_method}</>
                         )}
                       </div>
                       
-                      {viewFullOrderModal.payment_method !== 'cod' && (
+                      {!isCodPayment(viewFullOrderModal.payment_method) && (
                         <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                           {viewFullOrderModal.trx_id && (
                             <div>
@@ -1447,7 +1465,7 @@ export default function AdminPackageOrders({
                   <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>পেমেন্ট মাধ্যম</div>
                   <div>
                     <span className="payment-type-pill" style={{ display: 'inline-flex', fontSize: '13px', padding: '6px 12px' }}>
-                      {viewBillModal.payment_method === 'cod' || !viewBillModal.payment_method || viewBillModal.payment_method.includes('ক্যাশ') ? (
+                      {isCodPayment(viewBillModal.payment_method) ? (
                         <>
                           <Banknote size={14} style={{ marginRight: '6px' }} /> ক্যাশ অন ডেলিভারি
                         </>
@@ -1459,7 +1477,7 @@ export default function AdminPackageOrders({
                     </span>
                   </div>
 
-                  {viewBillModal.payment_method !== 'cod' && viewBillModal.trx_id && (
+                  {!isCodPayment(viewBillModal.payment_method) && viewBillModal.trx_id && (
                     <div style={{ marginTop: '12px' }}>
                       <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px' }}>TrxID (ট্রানজ্যাকশন আইডি)</div>
                       <div className="mono trx-code-tag" style={{ display: 'inline-block', fontSize: '13px', padding: '6px 12px' }}>
@@ -1467,7 +1485,7 @@ export default function AdminPackageOrders({
                       </div>
                     </div>
                   )}
-                  {viewBillModal.payment_method !== 'cod' && viewBillModal.sender_number && (
+                  {!isCodPayment(viewBillModal.payment_method) && viewBillModal.sender_number && (
                     <div style={{ marginTop: '12px' }}>
                       <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px' }}>প্রেরক (Sender Number)</div>
                       <div className="mono" style={{ fontWeight: 600, color: 'var(--ink)' }}>
@@ -1528,7 +1546,10 @@ export default function AdminPackageOrders({
                 <div style={{ background: 'var(--paper)', borderRadius: '6px', border: '1px solid var(--rule)', overflow: 'hidden' }}>
                   <table style={{ width: '100%', fontSize: '12.5px', borderCollapse: 'collapse' }}>
                     <tbody>
-                      {(Array.isArray(viewItemsModal.items_json) ? viewItemsModal.items_json : JSON.parse(viewItemsModal.items_json || '[]')).map((it, idx) => (
+                      {parseItemsJson(viewItemsModal.items_json).map((it, idx) => {
+                        const unitPrice = Number(it.final_price ?? it.price) || 0;
+                        const qty = Number(it.qty) || 1;
+                        return (
                         <tr key={idx} style={{ borderBottom: '1px solid var(--rule)' }}>
                           <td style={{ padding: '8px 10px' }}>
                             <div style={{ fontWeight: 600, color: 'var(--ink)' }}>
@@ -1539,13 +1560,14 @@ export default function AdminPackageOrders({
                             </div>
                           </td>
                           <td className="mono" style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <span style={{ color: 'var(--muted)' }}>{formatStockDisplay(it.qty, it.unit)} × ৳{toBengaliNumber(it.price)}</span>
+                            <span style={{ color: 'var(--muted)' }}>{formatStockDisplay(qty, it.unit)} × ৳{toBengaliNumber(unitPrice)}</span>
                           </td>
                           <td className="mono" style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 600, color: 'var(--ink)' }}>
-                            ৳{toBengaliNumber(it.price * it.qty)}
+                            ৳{toBengaliNumber(unitPrice * qty)}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

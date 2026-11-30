@@ -46,7 +46,7 @@ export function toBengaliNumber(num, maxDecimals = 2) {
  */
 export function formatStockDisplay(stockQty, unit = '') {
   const numStr = toBengaliNumber(stockQty);
-  if (!unit) return `${numStr} টি`;
+  if (!unit) return numStr;
 
   const trimmed = unit.trim();
   
@@ -88,9 +88,8 @@ export function formatStockDisplay(stockQty, unit = '') {
     return `${numStr} কেজি`;
   }
 
-  // Fallback
   const cleanUnit = trimmed.replace(/^প্রতি\s*/, '');
-  return `${numStr} ${cleanUnit || 'টি'}`;
+  return cleanUnit ? `${numStr} ${cleanUnit}` : numStr;
 }
 
 /**
@@ -104,7 +103,7 @@ export function normalizeOrderStatus(status) {
   if (s === 'shipped' || s === 'পাঠানো হয়েছে' || s === 'ডেলিভারিতে আছে' || s === 'ডেলিভারিতে পাঠানো হয়েছে' || s === 'অন-ওয়ে' || s === 'অন-ডেলিভারি') return 'shipped';
   if (s === 'delivered' || s === 'ডেলিভার্ড' || s === 'সম্পন্ন' || s === 'ডেলিভারি সম্পন্ন') return 'delivered';
   if (s === 'cancelled' || s === 'বাতিল') return 'cancelled';
-  return s || 'pending';
+  return s;
 }
 
 /**
@@ -118,6 +117,6 @@ export function getOrderStatusBn(status) {
     case 'shipped': return 'পাঠানো হয়েছে';
     case 'delivered': return 'ডেলিভার্ড';
     case 'cancelled': return 'বাতিল';
-    default: return status || 'পেন্ডিং';
+    default: return status || '';
   }
 }

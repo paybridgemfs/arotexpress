@@ -87,13 +87,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
     }
   }
 
-  if (isOwner) {
+  if (isOwner || isAdmin) {
     return NextResponse.json({
       ...order,
       is_package_order: isPackage,
-      is_owner: true,
+      is_owner: isOwner || isAdmin,
       is_masked: false
     });
+  }
+
+  let parsedItemsCount = 0;
+  if (Array.isArray(order.items_json)) {
+    parsedItemsCount = order.items_json.length;
+  } else if (typeof order.items_json === 'string') {
+    try {
+      const parsed = JSON.parse(order.items_json);
+      parsedItemsCount = Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      parsedItemsCount = 0;
+    }
   }
 
   // Sanitize sensitive PII for unauthenticated or public guest tracking
@@ -105,13 +117,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
     status: order.status,
     total_amount: order.total_amount,
     subtotal: order.subtotal,
+    discount_total: (order as any).discount_total || 0,
     delivery_fee: order.delivery_fee,
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     items_json: [], // Never send real items to unauthenticated users
-    items_count: Array.isArray(order.items_json)
-      ? order.items_json.length
-      : (typeof order.items_json === 'string' ? (JSON.parse(order.items_json || '[]').length) : 0),
+    items_count: parsedItemsCount,
     customer_name: null, // Never send name to unauthenticated users
     customer_phone: null, // Never send phone to unauthenticated users
     delivery_address: null, // Never send address to unauthenticated users

@@ -186,6 +186,11 @@ export default function AdminOrders({
     }
   };
 
+  const isCodPayment = (pm) => {
+    const p = String(pm || '').toLowerCase().trim();
+    return !p || p === 'cod' || p === 'cash' || p.includes('ক্যাশ');
+  };
+
   return (
     <div className="admin-orders-page">
       {/* Top Metrics Row */}
@@ -374,7 +379,7 @@ export default function AdminOrders({
           {/* Mobile Orders Card View (Visible on small screens) */}
           <div className="admin-orders-mobile-container">
             {paginatedOrders.map((o) => (
-              <div key={o.id} className={`admin-order-card-mobile order-card-status-${o.status}`}>
+              <div key={o.id} className={`admin-order-card-mobile order-card-status-${normalizeOrderStatus(o.status)}`}>
                 {/* Header: Order Code, Date, Status */}
                 <div className="card-top-header">
                   <div>
@@ -537,7 +542,7 @@ export default function AdminOrders({
                       (পণ্য ৳{toBengaliNumber(o.subtotal || (o.total_amount - (o.delivery_fee || 0)))} + চার্জ ৳{toBengaliNumber(o.delivery_fee || 0)})
                     </div>
                     <div className="payment-method-tag">
-                      {o.payment_method === 'cod' ? (
+                      {isCodPayment(o.payment_method) ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <Banknote size={12} /> ক্যাশ অন ডেলিভারি
                         </span>
@@ -1201,12 +1206,8 @@ export default function AdminOrders({
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '4px' }}>বর্তমান স্ট্যাটাস</div>
-                    <span className={`status-badge ${viewFullOrderModal.status}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
-                      {viewFullOrderModal.status === 'pending' && 'পেন্ডিং'}
-                      {viewFullOrderModal.status === 'processing' && 'প্রসেসিং'}
-                      {viewFullOrderModal.status === 'shipped' && 'শিফড (অন-ওয়ে)'}
-                      {viewFullOrderModal.status === 'delivered' && 'ডেলিভার্ড'}
-                      {viewFullOrderModal.status === 'cancelled' && 'বাতিল'}
+                    <span className={`status-badge status-${normalizeOrderStatus(viewFullOrderModal.status)}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
+                      {getOrderStatusBn(viewFullOrderModal.status)}
                     </span>
                   </div>
                 </div>
@@ -1271,10 +1272,10 @@ export default function AdminOrders({
                     <div style={{ background: 'var(--paper)', padding: '16px', borderRadius: '6px', border: '1px solid var(--rule)' }}>
                       <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '8px' }}>পেমেন্ট মাধ্যম</div>
                       <div className="payment-type-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', padding: '6px 12px' }}>
-                        {viewFullOrderModal.payment_method === 'cod' ? <><Banknote size={14}/> ক্যাশ অন ডেলিভারি</> : <><CreditCard size={14}/> {viewFullOrderModal.payment_method}</>}
+                        {isCodPayment(viewFullOrderModal.payment_method) ? <><Banknote size={14}/> ক্যাশ অন ডেলিভারি</> : <><CreditCard size={14}/> {viewFullOrderModal.payment_method}</>}
                       </div>
                       
-                      {viewFullOrderModal.payment_method !== 'cod' && (
+                      {!isCodPayment(viewFullOrderModal.payment_method) && (
                         <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                           {viewFullOrderModal.trx_id && (
                             <div>
@@ -1391,7 +1392,7 @@ export default function AdminOrders({
                   <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>পেমেন্ট মাধ্যম</div>
                   <div>
                     <span className="payment-type-pill" style={{ display: 'inline-flex', fontSize: '13px', padding: '6px 12px' }}>
-                      {viewBillModal.payment_method === 'cod' ? (
+                      {isCodPayment(viewBillModal.payment_method) ? (
                         <>
                           <Banknote size={14} style={{ marginRight: '6px' }} /> ক্যাশ অন ডেলিভারি
                         </>
@@ -1403,7 +1404,7 @@ export default function AdminOrders({
                     </span>
                   </div>
 
-                  {viewBillModal.payment_method !== 'cod' && viewBillModal.trx_id && (
+                  {!isCodPayment(viewBillModal.payment_method) && viewBillModal.trx_id && (
                     <div style={{ marginTop: '12px' }}>
                       <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px' }}>TrxID (ট্রানজ্যাকশন আইডি)</div>
                       <div className="mono trx-code-tag" style={{ display: 'inline-block', fontSize: '13px', padding: '6px 12px' }}>
@@ -1411,7 +1412,7 @@ export default function AdminOrders({
                       </div>
                     </div>
                   )}
-                  {viewBillModal.payment_method !== 'cod' && viewBillModal.sender_number && (
+                  {!isCodPayment(viewBillModal.payment_method) && viewBillModal.sender_number && (
                     <div style={{ marginTop: '12px' }}>
                       <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '4px' }}>প্রেরক (Sender Number)</div>
                       <div className="mono" style={{ fontWeight: 600, color: 'var(--ink)' }}>

@@ -69,20 +69,29 @@ export default function ProfileView({ onBackToHome }) {
   const [avatarPreview, setAvatarPreview] = useState(user?.avatar || null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
 
+  // Revoke object URL when avatarPreview changes or component unmounts
+  useEffect(() => {
+    return () => {
+      if (avatarPreview && typeof avatarPreview === 'string' && avatarPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(avatarPreview);
+      }
+    };
+  }, [avatarPreview]);
+
   // Synchronize dynamic profile title:
   // - Orders tab: 'মোঃ সাগর মিয়া — অর্ডারসমূহ'
   // - Settings tab: 'মোঃ সাগর মিয়া — প্রোফাইল সেটিংস'
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
+    const siteName = settings && settings.site_name ? settings.site_name.trim() : '';
     const userName = (user && user.name ? user.name.trim() : '') || (name ? name.trim() : '');
 
     if (activeTab === 'orders') {
-      const title = userName ? `${userName} — অর্ডারসমূহ` : `অর্ডারসমূহ — ${siteName}`;
+      const title = userName ? `${userName} — অর্ডারসমূহ` : (siteName ? `অর্ডারসমূহ — ${siteName}` : 'অর্ডারসমূহ');
       if (document.title !== title) {
         document.title = title;
       }
     } else if (activeTab === 'settings') {
-      const title = userName ? `${userName} — প্রোফাইল সেটিংস` : `প্রোফাইল সেটিংস — ${siteName}`;
+      const title = userName ? `${userName} — প্রোফাইল সেটিংস` : (siteName ? `প্রোফাইল সেটিংস — ${siteName}` : 'প্রোফাইল সেটিংস');
       if (document.title !== title) {
         document.title = title;
       }
@@ -91,7 +100,7 @@ export default function ProfileView({ onBackToHome }) {
 
   // Calculate order financial breakdown safely
   const getOrderFinancials = (order) => {
-    if (!order) return { items: [], subtotal: 0, deliveryFee: 0, total: 0 };
+    if (!order) return { items: [], subtotal: 0, discountTotal: 0, deliveryFee: 0, total: 0 };
     let parsedItems = order.items_json;
     if (typeof parsedItems === 'string') {
       try {
@@ -103,16 +112,17 @@ export default function ProfileView({ onBackToHome }) {
     if (!Array.isArray(parsedItems)) parsedItems = [];
 
     const calculatedItemsSubtotal = parsedItems.reduce(
-      (sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1),
+      (sum, it) => sum + (Number(it.final_price ?? it.price) || 0) * (Number(it.qty) || 1),
       0
     );
 
+    const discountTotal = Number(order.discount_total) || 0;
     const total = Number(order.total_amount) || calculatedItemsSubtotal;
     let deliveryFee = Number(order.delivery_fee);
 
     if (isNaN(deliveryFee) || deliveryFee === null) {
       if (order.subtotal !== undefined && Number(order.subtotal) > 0) {
-        deliveryFee = Math.max(0, total - Number(order.subtotal));
+        deliveryFee = Math.max(0, total - (Number(order.subtotal) - discountTotal));
       } else if (total > calculatedItemsSubtotal && calculatedItemsSubtotal > 0) {
         deliveryFee = total - calculatedItemsSubtotal;
       } else {
@@ -127,6 +137,7 @@ export default function ProfileView({ onBackToHome }) {
     return {
       items: parsedItems,
       subtotal,
+      discountTotal,
       deliveryFee,
       total
     };
@@ -291,24 +302,37 @@ export default function ProfileView({ onBackToHome }) {
     return 'status-pending';
   };
 
+  const isActiveStatus = (statusStr) => {
+    const s = String(statusStr || '').toLowerCase().trim();
+    return (
+      s === 'pending' ||
+      s === 'পেন্ডিং' ||
+      s === 'processing' ||
+      s === 'প্রসেসিং' ||
+      s === 'shipped' ||
+      s === 'পাঠানো হয়েছে' ||
+      s === 'ডেলিভারিতে আছে' ||
+      s === 'ডেলিভারিতে পাঠানো হয়েছে' ||
+      s === 'অন-ওয়ে' ||
+      s === 'অন-ডেলিভারি'
+    );
+  };
+
   // Stats calculation
   const stats = useMemo(() => {
     const total = orders.length;
     const delivered = orders.filter((o) => {
-      const s = String(o.status || '').toLowerCase();
-      return s === 'delivered' || s === 'ডেলিভার্ড' || s === 'সম্পন্ন';
+      const s = String(o.status || '').toLowerCase().trim();
+      return s === 'delivered' || s === 'ডেলিভার্ড' || s === 'সম্পন্ন' || s === 'ডেলিভারি সম্পন্ন';
     }).length;
-    const active = orders.filter((o) => {
-      const s = String(o.status || '').toLowerCase();
-      return s === 'pending' || s === 'পেন্ডিং' || s === 'processing' || s === 'প্রসেসিং' || s === 'shipped' || s === 'ডেলিভারিতে আছে';
-    }).length;
+    const active = orders.filter((o) => isActiveStatus(o.status)).length;
     return { total, delivered, active };
   }, [orders]);
 
   // Filtered Orders
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      const s = String(order.status || '').toLowerCase();
+      const s = String(order.status || '').toLowerCase().trim();
       const code = String(order.order_code || '').toLowerCase();
 
       // Search matching
@@ -322,10 +346,10 @@ export default function ProfileView({ onBackToHome }) {
 
       // Status matching
       if (statusFilter === 'active') {
-        return s === 'pending' || s === 'পেন্ডিং' || s === 'processing' || s === 'প্রসেসিং' || s === 'shipped' || s === 'ডেলিভারিতে আছে';
+        return isActiveStatus(order.status);
       }
       if (statusFilter === 'delivered') {
-        return s === 'delivered' || s === 'ডেলিভার্ড' || s === 'সম্পন্ন';
+        return s === 'delivered' || s === 'ডেলিভার্ড' || s === 'সম্পন্ন' || s === 'ডেলিভারি সম্পন্ন';
       }
       if (statusFilter === 'cancelled') {
         return s === 'cancelled' || s === 'বাতিল';
@@ -787,6 +811,12 @@ export default function ProfileView({ onBackToHome }) {
                                       <span>পণ্যের মূল্য:</span>
                                       <span className="mono">৳{toBengaliNumber(financials.subtotal)}</span>
                                     </div>
+                                    {financials.discountTotal > 0 && (
+                                      <div style={{ fontSize: '12px', color: '#16a34a', display: 'flex', justifyContent: 'space-between', gap: '8px', fontWeight: 600 }}>
+                                        <span>প্যাকেজ ছাড়:</span>
+                                        <span className="mono">-৳{toBengaliNumber(financials.discountTotal)}</span>
+                                      </div>
+                                    )}
                                     <div style={{ fontSize: '12px', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                                       <span>ডেলিভারি ফি:</span>
                                       <span className="mono" style={{ color: financials.deliveryFee > 0 ? 'var(--ink)' : 'var(--success)' }}>
@@ -985,6 +1015,12 @@ export default function ProfileView({ onBackToHome }) {
                                 <span>পণ্যের মূল্য (সাবটোটাল):</span>
                                 <span className="mono">৳{toBengaliNumber(financials.subtotal)}</span>
                               </div>
+                              {financials.discountTotal > 0 && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a', fontSize: '12px', fontWeight: 600 }}>
+                                  <span>প্যাকেজ ছাড়:</span>
+                                  <span className="mono">-৳{toBengaliNumber(financials.discountTotal)}</span>
+                                </div>
+                              )}
                               <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '12px' }}>
                                 <span>ডেলিভারি ফি:</span>
                                 <span className="mono">
@@ -1409,7 +1445,9 @@ export default function ProfileView({ onBackToHome }) {
                           </thead>
                           <tbody>
                             {fin.items.map((it, iIdx) => {
-                              const itemTotal = (Number(it.price) || 0) * (Number(it.qty) || 1);
+                              const unitPrice = Number(it.final_price ?? it.price) || 0;
+                              const qtyNum = Number(it.qty) || 1;
+                              const itemTotal = unitPrice * qtyNum;
                               return (
                                 <tr key={iIdx} style={{ borderBottom: iIdx === fin.items.length - 1 ? 'none' : '1px solid #F1F5F3' }}>
                                   <td style={{ padding: '10px 12px' }}>
@@ -1421,7 +1459,7 @@ export default function ProfileView({ onBackToHome }) {
                                     </div>
                                   </td>
                                   <td className="mono" style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--muted)', fontSize: '12px' }}>
-                                    {formatStockDisplay(it.qty, it.unit)} × ৳{toBengaliNumber(it.price)}
+                                    {formatStockDisplay(qtyNum, it.unit)} × ৳{toBengaliNumber(unitPrice)}
                                   </td>
                                   <td className="mono" style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700, color: 'var(--ink)', fontSize: '13px' }}>
                                     ৳{toBengaliNumber(itemTotal)}
@@ -1439,6 +1477,12 @@ export default function ProfileView({ onBackToHome }) {
                           <span>পণ্যের সাবটোটাল:</span>
                           <span className="mono" style={{ fontWeight: 600 }}>৳{toBengaliNumber(fin.subtotal)}</span>
                         </div>
+                        {fin.discountTotal > 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a', fontWeight: 600 }}>
+                            <span>প্যাকেজ ছাড়:</span>
+                            <span className="mono">-৳{toBengaliNumber(fin.discountTotal)}</span>
+                          </div>
+                        )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)' }}>
                           <span>ডেলিভারি চার্জ:</span>
                           <span className="mono" style={{ fontWeight: 600 }}>

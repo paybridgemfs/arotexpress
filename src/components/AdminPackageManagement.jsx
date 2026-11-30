@@ -109,7 +109,7 @@ export default function AdminPackageManagement({
           list.push({
             id: b.id,
             name: b.name,
-            unit: b.unit || '১ একক',
+            unit: b.unit || '',
             price: b.price || 0,
             cost_price: b.cost_price || 0,
             catId: cat.id,
@@ -140,7 +140,7 @@ export default function AdminPackageManagement({
       setSelectedProductId('');
       setSelectedCategoryId('');
       setProductName('');
-      setUnit('১ কেজি');
+      setUnit('');
       setCostPrice('');
       setRegularPrice('');
       setDiscountAmount('');
@@ -161,7 +161,7 @@ export default function AdminPackageManagement({
       setCostPrice(String(found.cost_price || 0));
       setSelectedCategoryId(String(found.catId));
       if (!discountAmount) {
-        setDiscountAmount(String(Math.max(5, Math.round(found.price * 0)))); // default 10% discount suggestion
+        setDiscountAmount(String(Math.max(5, Math.round(found.price * 0.05)))); // default 5% discount suggestion
       }
     }
   };
@@ -194,7 +194,7 @@ export default function AdminPackageManagement({
         product_id: selectedProductId ? Number(selectedProductId) : null,
         category_id: selectedCategoryId ? Number(selectedCategoryId) : null,
         product_name: productName.trim(),
-        unit: unit.trim() || '১ একক',
+        unit: unit.trim(),
         cost_price: numCost,
         regular_price: numRegular,
         discount_amount: numDiscount,
@@ -648,7 +648,7 @@ export default function AdminPackageManagement({
                         value={productName}
                         onChange={(e) => setProductName(e.target.value)}
                         className="admin-input"
-                        disabled
+                        disabled={Boolean(selectedProductId)}
                         style={{ width: '100%', padding: '9px 12px' }}
                       />
                     </div>
@@ -682,7 +682,7 @@ export default function AdminPackageManagement({
                         value={costPrice}
                         onChange={(e) => setCostPrice(e.target.value)}
                         className="admin-input"
-                        disabled
+                        disabled={Boolean(selectedProductId)}
                         style={{ width: '100%', padding: '9px 12px' }}
                       />
                     </div>
@@ -700,7 +700,7 @@ export default function AdminPackageManagement({
                         value={regularPrice}
                         onChange={(e) => setRegularPrice(e.target.value)}
                         className="admin-input"
-                        disabled
+                        disabled={Boolean(selectedProductId)}
                         style={{ width: '100%', padding: '9px 12px' }}
                       />
                     </div>
@@ -933,6 +933,24 @@ function SlotCard({ slot, item, onEdit, onDelete, onToggleActive }) {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button
+            type="button"
+            onClick={onToggleActive}
+            title={item.is_active ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}
+            style={{
+              background: item.is_active ? '#dcfce7' : '#f3f4f6',
+              color: item.is_active ? '#166534' : '#6b7280',
+              border: 'none',
+              cursor: 'pointer',
+              padding: '4px 8px',
+              borderRadius: '12px',
+              fontSize: '11px',
+              fontWeight: 700
+            }}
+          >
+            {item.is_active ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+          </button>
+          <button
+            type="button"
             onClick={onEdit}
             title="সম্পাদনা করুন"
             style={{
@@ -947,6 +965,7 @@ function SlotCard({ slot, item, onEdit, onDelete, onToggleActive }) {
             <Edit3 size={16} />
           </button>
           <button
+            type="button"
             onClick={onDelete}
             title="মুছে ফেলুন"
             style={{

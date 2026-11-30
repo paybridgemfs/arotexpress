@@ -13,10 +13,10 @@ export async function uploadImage(fileOrData, optionalAdminToken = null, returnD
     return returnDetails ? { url: fileOrData, delete_url: null, display_url: fileOrData, thumb_url: null } : fileOrData;
   }
 
-  // Get Admin token from parameters or localStorage
+  // Get Admin token from parameters, localStorage, or sessionStorage
   let token = optionalAdminToken;
   if (!token && typeof window !== 'undefined') {
-    token = localStorage.getItem('arot_admin_token');
+    token = localStorage.getItem('arot_admin_token') || sessionStorage.getItem('arot_admin_token');
   }
 
   const authHeaders = {};
@@ -88,7 +88,7 @@ export async function deleteImage(deleteUrl, optionalAdminToken = null) {
   try {
     let token = optionalAdminToken;
     if (!token && typeof window !== 'undefined') {
-      token = localStorage.getItem('arot_admin_token');
+      token = localStorage.getItem('arot_admin_token') || sessionStorage.getItem('arot_admin_token');
     }
 
     const authHeaders = {

@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -51,6 +52,7 @@ function safeFormatTime(dateVal) {
 }
 
 export default function OrderTrackingModal({ initialOrderCode = '', initialOrder = null, settings, onClose }) {
+  const router = useRouter();
   const cartContext = useCart() || {};
   const { replaceCartWithOrder, setIsCartOpen, showToast } = cartContext;
 
@@ -63,7 +65,7 @@ export default function OrderTrackingModal({ initialOrderCode = '', initialOrder
   const effectiveSettings = settings || contextSettings;
 
   const authContext = useAuth() || {};
-  const { user, token } = authContext;
+  const { user, token, adminToken } = authContext;
 
   const [orderCode, setOrderCode] = useState(initialOrderCode || (initialOrder ? initialOrder.order_code : ''));
   const [order, setOrder] = useState(initialOrder);
@@ -89,7 +91,7 @@ export default function OrderTrackingModal({ initialOrderCode = '', initialOrder
     setError('');
     try {
       const headers = {};
-      const activeToken = user && token ? token : null;
+      const activeToken = (user && token) ? token : (adminToken || null);
       if (activeToken) {
         headers['Authorization'] = `Bearer ${activeToken}`;
       }
@@ -149,6 +151,8 @@ export default function OrderTrackingModal({ initialOrderCode = '', initialOrder
         const el = document.getElementById('hero-package-box');
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          router.push('/#hero-package-box');
         }
       }, 200);
     } else if (typeof replaceCartWithOrder === 'function') {
@@ -323,7 +327,7 @@ export default function OrderTrackingModal({ initialOrderCode = '', initialOrder
                                 border: isCurrent ? '2px solid var(--green, #006C4C)' : (isDone ? 'none' : '1px solid var(--rule, #e5e0d8)'),
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyCenter: 'center',
+                                justifyContent: 'center',
                                 margin: '0 auto 6px auto',
                                 transition: 'all 0.3s ease',
                                 boxShadow: isCurrent ? '0 0 0 4px rgba(0, 108, 76, 0.15)' : 'none'
@@ -371,7 +375,9 @@ export default function OrderTrackingModal({ initialOrderCode = '', initialOrder
                           {order.delivery_rider_name}
                         </div>
                         <div style={{ fontSize: '12px', color: '#166534', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '1px' }}>
-                          <span>বাহন: <strong>{order.delivery_rider_vehicle || 'মোটরসাইকেল'}</strong></span>
+                          {order.delivery_rider_vehicle && (
+                            <span>বাহন: <strong>{order.delivery_rider_vehicle}</strong></span>
+                          )}
                           {order.delivery_rider_phone && (
                             <span className="mono font-bold">({order.delivery_rider_phone})</span>
                           )}

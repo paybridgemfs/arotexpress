@@ -1,8 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence } from 'motion/react';
-import { ShoppingBag } from 'lucide-react';
 import { useStoreData } from '../context/StoreDataContext';
 
 export default function FrontendLoadingScreen() {
@@ -47,7 +45,7 @@ export default function FrontendLoadingScreen() {
   useEffect(() => {
     if (!mounted || !show) return;
 
-    const isDataReady = !loading && Array.isArray(categories) && categories.length > 0;
+    const isDataReady = !loading;
 
     if (isDataReady) {
       const elapsed = Date.now() - startTimeRef.current;
@@ -88,11 +86,42 @@ export default function FrontendLoadingScreen() {
     return () => clearTimeout(fallback);
   }, [mounted, show]);
 
+  const [logoSrcIndex, setLogoSrcIndex] = useState(0);
+  const rawLogoUrl = (settings?.logo_image_url || '').trim();
+
+  useEffect(() => {
+    setLogoSrcIndex(0);
+  }, [rawLogoUrl]);
+
   // If already loaded in session, render nothing
   if (mounted && !show) return null;
 
-  const logoUrl = settings?.logo_image_url;
-  const siteName = settings?.site_name || 'আড়ৎ এক্সপ্রেস';
+  const siteName = settings?.site_name || '';
+
+  const extractDriveId = (url: string): string | null => {
+    if (!url) return null;
+    const proxyMatch = url.match(/\/api\/gdrive\/image\/([a-zA-Z0-9_-]+)/);
+    if (proxyMatch?.[1]) return proxyMatch[1];
+    const lh3Match = url.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+    if (lh3Match?.[1]) return lh3Match[1];
+    const idMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (idMatch?.[1]) return idMatch[1];
+    const fileMatch = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (fileMatch?.[1]) return fileMatch[1];
+    return null;
+  };
+
+  const driveId = extractDriveId(rawLogoUrl);
+  const logoCandidates: string[] = [];
+  if (driveId) {
+    logoCandidates.push(`/api/gdrive/image/${driveId}`);
+    if (rawLogoUrl && rawLogoUrl !== `/api/gdrive/image/${driveId}`) {
+      logoCandidates.push(rawLogoUrl);
+    }
+  } else if (rawLogoUrl) {
+    logoCandidates.push(rawLogoUrl);
+  }
+  const activeLogoSrc = logoCandidates[logoSrcIndex] || '';
 
   return (
     <AnimatePresence>
@@ -128,46 +157,36 @@ export default function FrontendLoadingScreen() {
               marginBottom: '26px'
             }}
           >
-            {logoUrl ? (
-              <div style={{ position: 'relative', width: '200px', height: '56px', maxWidth: '80vw' }}>
-                <Image
-                  src={logoUrl}
+            {activeLogoSrc ? (
+              <div style={{ position: 'relative', width: '200px', height: '60px', maxWidth: '80vw', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <img
+                  src={activeLogoSrc}
                   alt={siteName}
-                  fill
-                  sizes="200px"
-                  style={{ objectFit: 'contain' }}
-                  priority
                   referrerPolicy="no-referrer"
+                  decoding="sync"
+                  fetchPriority="high"
+                  onError={() => setLogoSrcIndex((idx) => idx + 1)}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                    width: 'auto',
+                    height: 'auto',
+                    objectFit: 'contain'
+                  }}
                 />
               </div>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #006C4C 0%, #004D36 100%)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#FFFFFF'
-                  }}
-                >
-                  <ShoppingBag size={22} />
-                </div>
-                <span
-                  style={{
-                    fontSize: '22px',
-                    fontWeight: 800,
-                    color: '#006C4C',
-                    letterSpacing: '-0.3px'
-                  }}
-                >
-                  {siteName}
-                </span>
-              </div>
-            )}
+            ) : siteName ? (
+              <span
+                style={{
+                  fontSize: '22px',
+                  fontWeight: 800,
+                  color: '#006C4C',
+                  letterSpacing: '-0.3px'
+                }}
+              >
+                {siteName}
+              </span>
+            ) : null}
           </motion.div>
 
           {/* Clean Progress Bar */}

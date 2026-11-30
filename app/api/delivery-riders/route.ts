@@ -24,6 +24,10 @@ export async function POST(req: NextRequest) {
     if (!name || !phone) {
       return NextResponse.json({ error: 'রাইডারের নাম এবং মোবাইল নম্বর আবশ্যক' }, { status: 400 });
     }
+    const existingRider = DBManager.findRiderByPhone(String(phone).trim());
+    if (existingRider) {
+      return NextResponse.json({ error: 'এই মোবাইল নম্বর দিয়ে ইতিমধ্যে একজন ডেলিভারি রাইডার যুক্ত আছেন' }, { status: 400 });
+    }
     const rider = await DBManager.addDeliveryRider({ name, phone, password, vehicle, area, address, is_active });
     return NextResponse.json(rider);
   } catch (err: any) {

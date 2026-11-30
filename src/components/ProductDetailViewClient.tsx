@@ -10,7 +10,7 @@ import { useStoreData } from '@/src/context/StoreDataContext';
 import { toBengaliNumber } from '@/src/utils/bengali.js';
 import CategoryIcon from './CategoryIcon.jsx';
 
-function ProductItemImage({ image, category, alt, isOutOfStock }) {
+function ProductItemImage({ image, category, alt, isOutOfStock }: { image?: string; category?: any; alt: string; isOutOfStock?: boolean }) {
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState(false);
 
@@ -130,12 +130,14 @@ export default function ProductDetailViewClient({
   const [reviewError, setReviewError] = React.useState('');
   const [reviewSuccess, setReviewSuccess] = React.useState('');
 
-  // Auto-fill user name if logged in
+  // Auto-fill user name once if logged in (do not fight user edits/clearing)
+  const hasPrefilledNameRef = React.useRef(false);
   React.useEffect(() => {
-    if (user && user.name && !reviewerName) {
-      setReviewerName(user.name);
+    if (user?.name && !hasPrefilledNameRef.current) {
+      hasPrefilledNameRef.current = true;
+      setReviewerName((prev) => prev || user.name);
     }
-  }, [user, reviewerName]);
+  }, [user?.name]);
 
   const catIdStr = String(initialCategory?.id || categoryId);
   const prodIdStr = String(initialProduct?.id || productId);
@@ -199,29 +201,61 @@ export default function ProductDetailViewClient({
 
   const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1) : '৫.০';
   const liveCategory = categories.find((c: any) => String(c.id) === String(categoryId) || c.en?.toLowerCase() === categoryId.toLowerCase());
-  const category = liveCategory || initialCategory || {};
+  const foundCategory = liveCategory || initialCategory || null;
 
-  const brands = category?.brands || [];
-  const liveProduct = brands.find((b: any) => String(b.id) === String(productId) || String(b.name) === decodeURIComponent(productId));
-  const product = liveProduct || initialProduct || brands[0] || {
-    id: productId,
-    name: decodeURIComponent(productId),
-    unit: 'প্রতি একক',
-    price: 100,
-    image: '',
-    stock: 100
-  };
+  let decodedProductId = productId;
+  try {
+    decodedProductId = decodeURIComponent(productId);
+  } catch {
+    decodedProductId = productId;
+  }
 
+  const brands = foundCategory?.brands || [];
+  const liveProduct = brands.find((b: any) => String(b.id) === String(productId) || String(b.name) === decodedProductId);
+  const product = liveProduct || initialProduct || null;
+
+  if (!product) {
+    return (
+      <div style={{ minHeight: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 16px', backgroundColor: 'var(--surface)' }}>
+        <div style={{ maxWidth: '420px', width: '100%', textAlign: 'center', background: '#fff', border: '1px solid var(--rule)', borderRadius: 'var(--radius-xl)', padding: '32px 24px', boxShadow: 'var(--shadow-sm)' }}>
+          <h1 style={{ fontSize: '20px', fontWeight: 800, color: 'var(--ink)', margin: '0 0 8px' }}>পণ্যটি খুঁজে পাওয়া যায়নি</h1>
+          <p style={{ fontSize: '13.5px', color: 'var(--muted)', margin: '0 0 20px', lineHeight: 1.6 }}>
+            দুঃখিত, আপনি যে পণ্যটি খুঁজছেন তা বর্তমানে উপলব্ধ নেই অথবা সরিয়ে ফেলা হয়েছে।
+          </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {foundCategory?.id && (
+              <button
+                type="button"
+                onClick={() => router.push(`/category/${foundCategory.id}`)}
+                style={{ backgroundColor: 'var(--green)', color: '#fff', border: 'none', borderRadius: 'var(--radius)', padding: '10px 18px', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                {foundCategory.bn || 'ক্যাটাগরিতে'} ফিরে যান
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              style={{ backgroundColor: '#fff', color: 'var(--ink)', border: '1px solid var(--rule)', borderRadius: 'var(--radius)', padding: '10px 18px', fontSize: '13.5px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              হোমপেজে যান
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const category = foundCategory || {};
   const prodKey = product.id ? `p-${product.id}` : `${category.id || categoryId}-${product.name}`;
   const cartItem = cart[prodKey] || cart[`${category.id || categoryId}-${product.name}`];
   const qty = cartItem ? cartItem.qty : 0;
-  const stock = product.stock !== undefined && product.stock !== null ? Number(product.stock) : 100;
+  const stock = product.stock !== undefined && product.stock !== null ? Number(product.stock) : 0;
   const isOutOfStock = !!product.force_stock_out || stock <= 0;
 
   const itemMeta = {
     catId: category.id || categoryId,
-    catEn: category.en || 'General',
-    catBn: category.bn || 'সাধারণ',
+    catEn: category.en || '',
+    catBn: category.bn || '',
     productId: product.id || null,
     brandId: product.id || null,
     brand: product.name,
@@ -249,23 +283,21 @@ export default function ProductDetailViewClient({
 
   return (
     <div style={{ minHeight: '85vh', backgroundColor: 'var(--surface)', paddingBottom: '80px' }}>
-      {/* Sticky Header Section - Exact same as ProductDetail (ProductView) */}
+      {/* Sticky Header Section - Clean Supermarket Bar */}
       <div
         style={{
           position: 'sticky',
           top: headerHeight > 0 ? `${headerHeight}px` : 'var(--app-header-height, 0px)',
           zIndex: 10,
-          backgroundColor: 'var(--paper)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          padding: '10px 16px',
+          backgroundColor: '#FFFFFF',
+          padding: '10px var(--page-gutter, 16px)',
           borderBottom: '1px solid var(--rule)',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px'
         }}
       >
-        <div className="section-wrap" style={{ padding: 0, width: '100%', maxWidth: '1480px', margin: '0 auto', display: 'flex', gap: '8px' }}>
+        <div className="section-wrap" style={{ padding: 0, width: '100%', maxWidth: 'var(--store-max-width, 1280px)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
           
           {/* Back Button */}
           <div>
@@ -282,16 +314,16 @@ export default function ProductDetailViewClient({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                backgroundColor: 'var(--surface-bright, #FFFFFF)',
+                justifyContent: 'center',
+                width: '34px',
+                height: '34px',
+                backgroundColor: '#F4F7F5',
                 border: '1px solid var(--rule)',
-                borderRadius: 'var(--radius-pill)',
-                padding: '5px',
+                borderRadius: '8px',
                 fontSize: '13px',
                 fontWeight: 700,
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-sm)'
+                color: 'var(--ink)',
+                cursor: 'pointer'
               }}
             >
               <ArrowLeft size={16} />
@@ -319,18 +351,20 @@ export default function ProductDetailViewClient({
         </div>
       </div>
 
-      <div className="section-wrap" style={{ maxWidth: '1480px', margin: '0 auto' }}>
+      <div className="section-wrap" style={{ maxWidth: 'var(--store-max-width, 1280px)', margin: '0 auto', paddingTop: '20px' }}>
         
-        {/* Main Product Detail Card (Matches Site M3 Card Design) */}
+        {/* Main Product Detail Card (Clean Supermarket Surface) */}
         <div
           style={{
-            backgroundColor: 'var(--surface-bright, #FFFFFF)',
+            backgroundColor: '#FFFFFF',
             borderRadius: 'var(--radius-xl)',
+            border: '1px solid var(--rule)',
+            boxShadow: 'var(--shadow-xs)',
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: 'clamp(24px, 4vw, 40px)',
-            padding: '36px 0',
-	    paddingTop: '10px',
+            gap: 'clamp(22px, 4vw, 40px)',
+            padding: 'clamp(18px, 3vw, 32px)',
+            marginBottom: '24px',
             alignItems: 'start',
           }}
         >
@@ -344,9 +378,10 @@ export default function ProductDetailViewClient({
                 width: '100%',
                 maxWidth: '400px',
                 aspectRatio: '1 / 1',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--surface)',
+                borderRadius: 'var(--radius-lg)',
+                backgroundColor: '#F8FAF9',
                 border: '1px solid var(--rule)',
+                padding: '16px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -406,14 +441,13 @@ export default function ProductDetailViewClient({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                backgroundColor: 'var(--md-primary-container)',
-                color: 'var(--md-on-primary-container)',
-                border: '1px solid #BBF7D0',
-                padding: '4px 12px',
-                borderRadius: 'var(--radius-pill)',
+                backgroundColor: 'var(--green-mist)',
+                color: 'var(--green-dark)',
+                padding: '4px 10px',
+                borderRadius: '6px',
                 fontSize: '12px',
                 fontWeight: 700,
-                marginBottom: '14px'
+                marginBottom: '12px'
               }}
             >
               <Layers size={13} /> {category.bn || 'মুদি পণ্য'} ({category.en || 'Grocery'})
@@ -473,13 +507,13 @@ export default function ProductDetailViewClient({
                   onClick={handleAddToCart}
                   disabled={isOutOfStock}
                   style={{
-                    backgroundColor: isOutOfStock ? 'var(--rule)' : 'var(--green)',
-                    color: isOutOfStock ? 'var(--muted)' : '#FFFFFF',
+                    backgroundColor: isOutOfStock ? '#E5E9E7' : 'var(--green)',
+                    color: isOutOfStock ? '#6B7280' : '#FFFFFF',
                     border: 'none',
-                    borderRadius: 'var(--radius)',
-                    padding: '14px 24px',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '13px 28px',
                     fontSize: '15px',
-                    fontWeight: 800,
+                    fontWeight: 700,
                     cursor: isOutOfStock ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -495,23 +529,23 @@ export default function ProductDetailViewClient({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    backgroundColor: 'var(--md-primary-container)',
-                    border: '1.5px solid #86EFAC',
-                    borderRadius: 'var(--radius)',
-                    padding: '8px 16px',
+                    backgroundColor: 'var(--green)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '6px 10px',
                     gap: '16px',
-                    justifyContent: 'space-between'
+                    justifyContent: 'space-between',
+                    minWidth: '160px'
                   }}
                 >
                   <button
                     onClick={handleDecrement}
                     style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: 'var(--radius-sm)',
-                      backgroundColor: '#FFFFFF',
-                      border: '1px solid #BBF7D0',
-                      color: 'var(--green)',
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '6px',
+                      backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                      border: 'none',
+                      color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -522,7 +556,7 @@ export default function ProductDetailViewClient({
                   </button>
 
                   <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '16px', fontWeight: 900, color: 'var(--green)' }}>
+                    <div style={{ fontSize: '16px', fontWeight: 800, color: '#FFFFFF', fontVariantNumeric: 'tabular-nums' }}>
                       {toBengaliNumber(qty)}
                     </div>
                   </div>
@@ -531,17 +565,17 @@ export default function ProductDetailViewClient({
                     onClick={handleIncrement}
                     disabled={qty >= stock}
                     style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: 'var(--radius-sm)',
-                      backgroundColor: qty >= stock ? 'var(--muted)' : 'var(--green)',
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '6px',
+                      backgroundColor: 'rgba(255, 255, 255, 0.16)',
                       border: 'none',
                       color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: qty >= stock ? 'not-allowed' : 'pointer',
-                      opacity: qty >= stock ? 0.6 : 1
+                      opacity: qty >= stock ? 0.45 : 1
                     }}
                   >
                     <Plus size={16} />
@@ -584,9 +618,9 @@ export default function ProductDetailViewClient({
                 এই পণ্যটি সম্পর্কে আপনার অভিজ্ঞতা জানান এবং রেটিং দিন।
               </p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: 'var(--md-primary-container)', padding: '6px 14px', borderRadius: 'var(--radius-pill)', border: '1px solid #BBF7D0' }}>
-              <span style={{ color: '#EAB308', fontSize: '18px' }}>★</span>
-              <span style={{ fontWeight: 800, fontSize: '15px', color: 'var(--green-dark)' }}>{toBengaliNumber(avgRating)} / ৫.০</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', backgroundColor: 'var(--green-mist)', padding: '6px 12px', borderRadius: '8px', border: '1px solid rgba(11, 110, 79, 0.16)' }}>
+              <span style={{ color: '#D97706', fontSize: '17px' }}>★</span>
+              <span style={{ fontWeight: 800, fontSize: '15px', color: 'var(--green-dark)', fontVariantNumeric: 'tabular-nums' }}>{toBengaliNumber(avgRating)} / ৫.০</span>
               <span style={{ fontSize: '12px', color: 'var(--muted)' }}>({toBengaliNumber(reviews.length)} টি রিভিউ)</span>
             </div>
           </div>
@@ -776,13 +810,13 @@ export default function ProductDetailViewClient({
                   const bKey = b.id ? `p-${b.id}` : `${category.id || categoryId}-${b.name}`;
                   const bCartItem = cart[bKey];
                   const bQty = bCartItem ? bCartItem.qty : 0;
-                  const bStock = b.stock !== undefined && b.stock !== null ? Number(b.stock) : 100;
+                  const bStock = b.stock !== undefined && b.stock !== null ? Number(b.stock) : 0;
                   const bOutOfStock = !!b.force_stock_out || bStock <= 0;
 
                   const bItemMeta = {
                     catId: category.id || categoryId,
-                    catEn: category.en || 'General',
-                    catBn: category.bn || 'সাধারণ',
+                    catEn: category.en || '',
+                    catBn: category.bn || '',
                     productId: b.id || null,
                     brandId: b.id || null,
                     brand: b.name,
@@ -873,11 +907,12 @@ export default function ProductDetailViewClient({
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
-                                  gap: '6px',
-                                  opacity: bOutOfStock ? 0.5 : 1,
+                                  gap: '5px',
+                                  opacity: bOutOfStock ? 0.55 : 1,
                                   cursor: bOutOfStock ? 'not-allowed' : 'pointer',
-                                  background: bOutOfStock ? 'var(--muted)' : undefined,
-                                  borderColor: bOutOfStock ? 'var(--muted)' : undefined
+                                  background: bOutOfStock ? '#F3F4F6' : undefined,
+                                  color: bOutOfStock ? '#6B7280' : undefined,
+                                  borderColor: bOutOfStock ? '#E5E7EB' : undefined
                                 }}
                                 disabled={bOutOfStock}
                               >

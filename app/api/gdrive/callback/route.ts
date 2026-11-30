@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { exchangeCodeForTokens, fetchUserInfo, ensureDriveFolder, getRedirectUri } from '../../../lib/gdrive';
+import { exchangeCodeForTokens, fetchUserInfo, ensureDriveFolder, verifyOAuthState } from '../../../lib/gdrive';
 import { DBManager } from '../../../../server/db';
 
 export async function GET(req: NextRequest) {
@@ -20,8 +20,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${adminGdriveUrl}?error=${encodeURIComponent('কোনো অথরাইজেশন কোড পাওয়া যায়নি')}`);
   }
 
+  const verifiedState = verifyOAuthState(state);
+  if (!verifiedState) {
+    return NextResponse.redirect(`${adminGdriveUrl}?error=${encodeURIComponent('অবৈধ বা মেয়াদোত্তীর্ণ OAuth সেশন। অনুগ্রহ করে আবার চেষ্টা করুন।')}`);
+  }
+
   try {
-    const redirectUri = state ? decodeURIComponent(state) : getRedirectUri(req);
+    const redirectUri = verifiedState.redirectUri;
     const tokens = await exchangeCodeForTokens(code, redirectUri);
     const userInfo = await fetchUserInfo(tokens.access_token);
     const folderId = await ensureDriveFolder(tokens.access_token, 'ArotExpress Photos');

@@ -17,19 +17,35 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useStoreData } from '../context/StoreDataContext';
-import { toBengaliNumber } from '../utils/bengali.js';
+import { toBengaliNumber, normalizeOrderStatus, getOrderStatusBn } from '../utils/bengali.js';
+import { printElement } from '../utils/printHelper.js';
+
+function getBdDateStr(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function isCodPayment(method) {
+  const m = String(method || '').toLowerCase();
+  return !m || m.includes('cod') || m.includes('cash') || m.includes('ক্যাশ');
+}
 
 export default function DeliveryRiderReports({ rider, orders = [] }) {
   const storeData = useStoreData() || {};
   const settings = storeData.settings || {};
   const logoImageUrl = settings.logo_image_url || '';
-  const siteName = settings.site_name || 'আড়ৎ এক্সপ্রেস';
+  const siteName = settings.site_name || '';
 
   // Date filter mode: 'today' | 'yesterday' | 'this_week' | 'this_month' | 'single_date' | 'date_range' | 'all'
   const [filterMode, setFilterMode] = useState('today');
   
-  // Custom date states
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Custom date states (Bangladesh local time)
+  const todayStr = getBdDateStr();
   const [selectedSingleDate, setSelectedSingleDate] = useState(todayStr);
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
@@ -40,10 +56,10 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
     const rawDateStr = o.delivered_at || o.created_at || '';
     if (!rawDateStr) return false;
 
-    const orderDate = new Date(rawDateStr);
-    const orderDateStr = orderDate.toISOString().split('T')[0];
+    const orderDateStr = getBdDateStr(rawDateStr);
+    if (!orderDateStr) return false;
     const today = new Date();
-    const todayFormatted = today.toISOString().split('T')[0];
+    const todayFormatted = getBdDateStr(today);
 
     if (filterMode === 'today') {
       return orderDateStr === todayFormatted;
@@ -52,18 +68,19 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
     if (filterMode === 'yesterday') {
       const yest = new Date();
       yest.setDate(today.getDate() - 1);
-      const yestFormatted = yest.toISOString().split('T')[0];
+      const yestFormatted = getBdDateStr(yest);
       return orderDateStr === yestFormatted;
     }
 
     if (filterMode === 'this_week') {
       const oneWeekAgo = new Date();
-      oneWeekAgo.setDate(today.getDate() - 7);
-      return orderDate >= oneWeekAgo && orderDate <= today;
+      oneWeekAgo.setDate(today.getDate() - 6);
+      const oneWeekAgoStr = getBdDateStr(oneWeekAgo);
+      return orderDateStr >= oneWeekAgoStr && orderDateStr <= todayFormatted;
     }
 
     if (filterMode === 'this_month') {
-      return orderDate.getMonth() === today.getMonth() && orderDate.getFullYear() === today.getFullYear();
+      return orderDateStr.slice(0, 7) === todayFormatted.slice(0, 7);
     }
 
     if (filterMode === 'single_date') {
@@ -81,28 +98,28 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
   });
 
   const deliveredOrders = filteredOrders.filter(
-    (o) => o.status === 'delivered' || o.status === 'ডেলিভার্ড'
+    (o) => normalizeOrderStatus(o.status) === 'delivered'
   );
-  const activeOrders = filteredOrders.filter(
-    (o) => o.status !== 'delivered' && o.status !== 'ডেলিভার্ড' && o.status !== 'cancelled' && o.status !== 'বাতিল'
-  );
+  const activeOrders = filteredOrders.filter((o) => {
+    const norm = normalizeOrderStatus(o.status);
+    return norm !== 'delivered' && norm !== 'cancelled';
+  });
 
   const totalDeliveredAmount = deliveredOrders.reduce(
     (sum, o) => sum + (Number(o.total_amount) || 0),
     0
   );
   const totalCashCollected = deliveredOrders.reduce((sum, o) => {
-    const isCOD =
-      !o.payment_method ||
-      o.payment_method.toLowerCase().includes('cash') ||
-      o.payment_method.includes('ক্যাশ');
-    return isCOD ? sum + (Number(o.total_amount) || 0) : sum;
+    return isCodPayment(o.payment_method) ? sum + (Number(o.total_amount) || 0) : sum;
   }, 0);
 
   const totalDigitalPaid = totalDeliveredAmount - totalCashCollected;
 
   const handlePrint = () => {
-    window.print();
+    printElement('rider-report-printable', {
+      type: 'landscape',
+      title: `rider-report-${getBdDateStr()}`
+    });
   };
 
   // Helper for human-readable filter description
@@ -311,7 +328,7 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
       </div>
 
       {/* Printable Sheet */}
-      <div className="admin-card print-section" style={{ padding: '20px', borderRadius: '10px', background: '#ffffff' }}>
+      <div id="rider-report-printable" className="admin-card print-section" style={{ padding: '20px', borderRadius: '10px', background: '#ffffff' }}>
         
         {/* Printable Header */}
         <div style={{ textAlign: 'center', borderBottom: '2px solid var(--ink)', paddingBottom: '14px', marginBottom: '16px' }}>
@@ -371,16 +388,21 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
                 </tr>
               ) : (
                 filteredOrders.map((order, idx) => {
-                  const isDelivered = order.status === 'delivered' || order.status === 'ডেলিভার্ড';
-                  const isCOD = !order.payment_method || order.payment_method.toLowerCase().includes('cash') || order.payment_method.includes('ক্যাশ');
+                  const norm = normalizeOrderStatus(order.status);
+                  const isDelivered = norm === 'delivered';
+                  const isCOD = isCodPayment(order.payment_method);
                   const orderDate = order.delivered_at || order.created_at || '';
                   const formattedDate = orderDate ? new Date(orderDate).toLocaleString('bn-BD', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+                  const isPkg = Boolean(order.is_package || order.is_package_order || order.order_type === 'package');
+                  const displayCode = order.order_code
+                    ? (String(order.order_code).startsWith('#') ? order.order_code : `#${order.order_code}`)
+                    : `#${order.id}`;
 
                   return (
-                    <tr key={order.id || idx} style={{ borderBottom: '1px solid var(--rule)' }}>
+                    <tr key={`${isPkg ? 'pkg' : 'reg'}-${order.id || idx}`} style={{ borderBottom: '1px solid var(--rule)' }}>
                       <td style={{ textAlign: 'center', fontWeight: 600 }}>{toBengaliNumber(idx + 1)}</td>
                       <td style={{ fontWeight: 700, color: 'var(--green)' }}>
-                        #{order.order_code || order.id}
+                        {displayCode}
                       </td>
                       <td style={{ fontSize: '12px', color: 'var(--muted)' }}>
                         {formattedDate}
@@ -425,7 +447,7 @@ export default function DeliveryRiderReports({ rider, orders = [] }) {
                           }}
                         >
                           {isDelivered ? <CheckCircle2 size={12} /> : null}
-                          <span>{isDelivered ? 'ডেলিভার্ড' : order.status}</span>
+                          <span>{getOrderStatusBn(order.status)}</span>
                         </span>
                       </td>
                       <td style={{ fontSize: '11.5px', color: 'var(--muted)', maxWidth: '140px' }}>

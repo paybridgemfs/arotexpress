@@ -27,7 +27,6 @@ import {
 import { useStoreData } from '../context/StoreDataContext';
 import { useCart } from '../context/CartContext';
 import FooterPolicyModal from './FooterPolicyModal.jsx';
-import OrderTrackingModal from './OrderTrackingModal.jsx';
 import SocialButtons from './SocialButtons.jsx';
 
 // Clean Lucide Icon mapper for dynamic trust strip icons
@@ -47,56 +46,6 @@ const getTrustIcon = (iconName, size = 18) => {
   }
 };
 
-const DEFAULT_TOP_TRUST_ITEMS = [
-  {
-    id: 'fast_delivery',
-    icon: 'Truck',
-    title: 'দ্রুততম হোম ডেলিভারি',
-    subtitle: 'নির্ধারিত সময়ে আপনার দোরগোড়ায় ফ্রেশ ডেলিভারি',
-    enabled: true
-  },
-  {
-    id: 'fresh_quality',
-    icon: 'ShieldCheck',
-    title: '১০০% তাজা ও খাঁটি পণ্য',
-    subtitle: 'সরাসরি আড়ত ও কৃষক থেকে সংগ্রহকৃত',
-    enabled: true
-  },
-  {
-    id: 'cod_payment',
-    icon: 'Wallet',
-    title: 'ক্যাশ অন ডেলিভারি',
-    subtitle: 'পণ্য হাতে পেয়ে মূল্য পরিশোধের সুবিধা',
-    enabled: true
-  },
-  {
-    id: 'easy_return',
-    icon: 'RotateCcw',
-    title: 'সহজ রিটার্ন ও রিফান্ড',
-    subtitle: 'পণ্য অপছন্দ হলে তাৎক্ষণিক রিটার্ন পলিসি',
-    enabled: true
-  }
-];
-
-const DEFAULT_QUICK_LINKS = [
-  { id: 'track', label: 'অর্ডার ট্র্যাক করুন', action: 'track_order', enabled: true },
-  { id: 'return_pol', label: 'রিটার্ন ও রিফান্ড পলিসি', action: 'policy_return', enabled: true },
-  { id: 'delivery_info', label: 'ডেলিভারি তথ্য ও চার্জ', action: 'policy_delivery', enabled: true },
-  { id: 'faqs', label: 'সাধারণ জিজ্ঞাসা (FAQ)', action: 'policy_faq', enabled: true },
-  { id: 'terms', label: 'শর্তাবলী ও নিয়মাবলী', action: 'policy_terms', enabled: true },
-  { id: 'privacy', label: 'প্রাইভেসি পলিসি', action: 'policy_privacy', enabled: true },
-  { id: 'about', label: 'আমাদের সম্পর্কে', action: 'policy_about', enabled: true }
-];
-
-const DEFAULT_PAYMENT_BADGES = [
-  { id: 'bkash', name: 'বিকাশ (bKash)', color: '#D12053', enabled: true },
-  { id: 'nagad', name: 'নগদ (Nagad)', color: '#F7921E', enabled: true },
-  { id: 'rocket', name: 'রকেট (Rocket)', color: '#8C3494', enabled: true },
-  { id: 'upay', name: 'উপায় (Upay)', color: '#0056B3', enabled: true },
-  { id: 'cod', name: 'ক্যাশ অন ডেলিভারি', color: '#006C4C', enabled: true },
-  { id: 'ssl', name: 'SSL সুরক্ষিত পেমেন্ট', color: '#1E293B', enabled: true }
-];
-
 export default function Footer() {
   const router = useRouter();
   const { settings = {}, footerSettings = {}, activeGroups = [], handleScrollToGroup } = useStoreData();
@@ -104,37 +53,19 @@ export default function Footer() {
 
   // Modals state
   const [policyModal, setPolicyModal] = useState({ isOpen: false, tab: 'return' });
-  const [isOrderTrackingOpen, setIsOrderTrackingOpen] = useState(false);
 
   // Newsletter state
   const [subscriberEmail, setSubscriberEmail] = useState('');
   const [subscribing, setSubscribing] = useState(false);
   const [subscribedSuccess, setSubscribedSuccess] = useState(false);
 
-  // Merge default settings if not yet populated (guarantees 100% identical SSR and Client rendering)
-  const topTrust = footerSettings?.top_trust_strip || { enabled: true, items: DEFAULT_TOP_TRUST_ITEMS };
-  const brandSection = footerSettings?.brand_section || { enabled: true };
-  const quickLinksSection = footerSettings?.quick_links || { enabled: true, links: DEFAULT_QUICK_LINKS, title: 'গ্রাহক সেবা ও লিংক' };
-  const categoryLinksSection = footerSettings?.category_links || { enabled: true, title: 'জনপ্রিয় ক্যাটাগরি', auto_categories: true };
-  const newsletterSection = footerSettings?.newsletter_section || {
-    enabled: true,
-    title: 'অফার অ্যালার্ট ও ডিসকাউন্ট',
-    subtitle: 'আপনার ইমেইল অ্যাড্রেস দিয়ে সাপ্তাহিক সেরা অফার এবং স্পেশাল ডিসকাউন্টের নোটিফিকেশন পান।',
-    placeholder: 'আপনার ইমেইল অ্যাড্রেস লিখুন...',
-    button_text: 'যুক্ত হোন',
-    success_msg: 'ধন্যবাদ! আপনি সফলভাবে আমাদের স্পেশাল অফার আপডেটে যুক্ত হয়েছেন।'
-  };
-  const paymentBadges = footerSettings?.payment_badges || {
-    enabled: true,
-    title: '১০০% নিরাপদ ও সুরক্ষিত পেমেন্ট পার্টনার',
-    items: DEFAULT_PAYMENT_BADGES
-  };
-  const copyrightBar = footerSettings?.copyright_bar || {
-    enabled: true,
-    copyright_text: '© ২০২৬ আড়ৎ এক্সপ্রেস — সর্বস্বত্ব সংরক্ষিত।',
-    sub_text: 'উন্নত প্রযুক্তিতে তৈরি বাংলাদেশের বিশ্বস্ত অনলাইন গ্রোসারি প্ল্যাটফর্ম।',
-    show_secure_badge: true
-  };
+  const topTrust = footerSettings?.top_trust_strip || {};
+  const brandSection = footerSettings?.brand_section || {};
+  const quickLinksSection = footerSettings?.quick_links || {};
+  const categoryLinksSection = footerSettings?.category_links || {};
+  const newsletterSection = footerSettings?.newsletter_section || {};
+  const paymentBadges = footerSettings?.payment_badges || {};
+  const copyrightBar = footerSettings?.copyright_bar || {};
 
   // Handle Quick Link Click
   const handleQuickLinkClick = (link) => {
@@ -206,19 +137,22 @@ export default function Footer() {
     }
   };
 
-  const helpline = brandSection.helpline || settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
-  const helplineClean = helpline.replace(/[^0-9+]/g, '');
-  const supportEmail = brandSection.email || 'support@arotexpress.com';
-  const siteAddress = brandSection.address || settings?.site_address || settings?.footer_address || 'ঢাকা, বাংলাদেশ';
-  const siteBrandTitle = brandSection.title || settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteBrandSubtitle = brandSection.subtitle || settings?.site_tagline || 'Arot Express — আপনার আড়ৎ, এক ক্লিকে।';
+  const helpline = brandSection.helpline || settings?.site_helpline || '';
+  const helplineClean = String(helpline)
+    .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    .replace(/[^0-9+]/g, '');
+  const supportEmail = brandSection.email || '';
+  const siteAddress = brandSection.address || settings?.site_address || settings?.footer_address || '';
+  const siteBrandTitle = brandSection.title || settings?.site_name || '';
+  const siteBrandSubtitle = brandSection.subtitle || settings?.site_tagline || '';
+  const copyrightText = copyrightBar.copyright_text || settings?.footer_text || '';
 
   return (
     <>
       <footer className="arot-master-footer">
         
         {/* 1. TOP TRUST FEATURES STRIP */}
-        {topTrust.enabled !== false && Array.isArray(topTrust.items) && topTrust.items.length > 0 && (
+        {topTrust.enabled === true && Array.isArray(topTrust.items) && topTrust.items.length > 0 && (
           <div className="footer-trust-strip-wrap">
             <div className="footer-trust-strip-inner">
               <div className="footer-trust-grid">
@@ -245,7 +179,7 @@ export default function Footer() {
           <div className="footer-columns-grid">
 
             {/* COLUMN 1: BRAND & CONTACT */}
-            {brandSection.enabled !== false && (
+            {brandSection.enabled === true && (
               <div className="footer-col footer-col-brand">
                 <div className="footer-brand-header">
                   {settings?.logo_image_url ? (
@@ -259,10 +193,10 @@ export default function Footer() {
                         referrerPolicy="no-referrer"
                       />
                     </div>
-                  ) : (
+                  ) : siteBrandTitle ? (
                     <h3 className="footer-brand-title">{siteBrandTitle}</h3>
-                  )}
-                  <span className="footer-brand-tagline">{siteBrandSubtitle}</span>
+                  ) : null}
+                  {siteBrandSubtitle && <span className="footer-brand-tagline">{siteBrandSubtitle}</span>}
                 </div>
                 
                 {brandSection.description && (
@@ -278,7 +212,7 @@ export default function Footer() {
                         <Phone size={13} />
                       </div>
                       <div>
-                        <span className="footer-contact-label">{brandSection.helpline_label || 'হটলাইন / হেল্পলাইন'}</span>
+                        {brandSection.helpline_label && <span className="footer-contact-label">{brandSection.helpline_label}</span>}
                         <strong className="footer-contact-value">{helpline}</strong>
                       </div>
                     </a>
@@ -302,7 +236,7 @@ export default function Footer() {
                         <MapPin size={13} />
                       </div>
                       <div>
-                        <span className="footer-contact-label">অফিস ও আড়তের ঠিকানা</span>
+                        <span className="footer-contact-label">ঠিকানা</span>
                         <span className="footer-contact-value">{siteAddress}</span>
                       </div>
                     </div>
@@ -321,7 +255,7 @@ export default function Footer() {
                   )}
                 </div>
 
-                {brandSection.show_socials !== false && (
+                {brandSection.show_socials !== false && Array.isArray(settings?.social_links) && settings.social_links.length > 0 && (
                   <div className="footer-social-wrapper" style={{ marginTop: '12px' }}>
                     <span style={{ fontSize: '11.5px', fontWeight: '600', color: 'var(--ink, #333)', display: 'block', marginBottom: '6px' }}>
                       আমাদের সাথে যুক্ত থাকুন:
@@ -333,40 +267,42 @@ export default function Footer() {
             )}
 
             {/* COLUMN 2: QUICK LINKS & CUSTOMER CARE */}
-            {quickLinksSection.enabled !== false && (
+            {quickLinksSection.enabled === true && Array.isArray(quickLinksSection.links) && quickLinksSection.links.length > 0 && (
               <div className="footer-col footer-col-links">
-                <h4 className="footer-col-title">
-                  {quickLinksSection.title || 'গ্রাহক সেবা ও লিংক'}
-                </h4>
+                {quickLinksSection.title && (
+                  <h4 className="footer-col-title">
+                    {quickLinksSection.title}
+                  </h4>
+                )}
                 <ul className="footer-links-list">
-                  {Array.isArray(quickLinksSection.links) &&
-                    quickLinksSection.links
-                      .filter((l) => l.enabled !== false)
-                      .map((link, idx) => (
-                        <li key={link.id || idx}>
-                          <button
-                            type="button"
-                            className="footer-link-btn"
-                            onClick={() => handleQuickLinkClick(link)}
-                          >
-                            <ChevronRight size={12} className="footer-link-arrow" />
-                            <span>{link.label}</span>
-                          </button>
-                        </li>
-                      ))}
+                  {quickLinksSection.links
+                    .filter((l) => l.enabled !== false)
+                    .map((link, idx) => (
+                      <li key={link.id || idx}>
+                        <button
+                          type="button"
+                          className="footer-link-btn"
+                          onClick={() => handleQuickLinkClick(link)}
+                        >
+                          <ChevronRight size={12} className="footer-link-arrow" />
+                          <span>{link.label}</span>
+                        </button>
+                      </li>
+                    ))}
                 </ul>
               </div>
             )}
 
             {/* COLUMN 3: POPULAR CATEGORIES */}
-            {categoryLinksSection.enabled !== false && (
+            {categoryLinksSection.enabled === true && (
               <div className="footer-col footer-col-categories">
-                <h4 className="footer-col-title">
-                  {categoryLinksSection.title || 'জনপ্রিয় ক্যাটাগরি'}
-                </h4>
+                {categoryLinksSection.title && (
+                  <h4 className="footer-col-title">
+                    {categoryLinksSection.title}
+                  </h4>
+                )}
                 <ul className="footer-links-list">
                   {categoryLinksSection.auto_categories !== false ? (
-                    // Display dynamic active groups from DB without emoji
                     <>
                       {activeGroups.slice(0, 6).map((group) => (
                         <li key={group.key || group.id}>
@@ -380,19 +316,8 @@ export default function Footer() {
                           </button>
                         </li>
                       ))}
-                      <li>
-                        <button
-                          type="button"
-                          className="footer-link-btn footer-link-highlight"
-                          onClick={() => handleCategoryClick('package_box')}
-                        >
-                          <Package size={13} className="footer-link-icon" style={{ color: 'var(--green, #006C4C)' }} />
-                          <span>মাসিক বাজার প্যাকেজ বক্স</span>
-                        </button>
-                      </li>
                     </>
                   ) : (
-                    // Display custom category links configured by admin
                     Array.isArray(categoryLinksSection.custom_links) &&
                     categoryLinksSection.custom_links
                       .filter((l) => l.enabled !== false)
@@ -414,15 +339,18 @@ export default function Footer() {
             )}
 
             {/* COLUMN 4: NEWSLETTER & SPECIAL OFFERS */}
-            {newsletterSection.enabled !== false && (
+            {newsletterSection.enabled === true && (
               <div className="footer-col footer-col-newsletter">
-                <h4 className="footer-col-title">
-                  {newsletterSection.title || 'অফার অ্যালার্ট ও ডিসকাউন্ট'}
-                </h4>
-                <p className="footer-newsletter-sub">
-                  {newsletterSection.subtitle ||
-                    'আপনার ইমেইল অ্যাড্রেস দিয়ে সাপ্তাহিক সেরা অফার ও বিশেষ ছাড়ের আপডেট পান।'}
-                </p>
+                {newsletterSection.title && (
+                  <h4 className="footer-col-title">
+                    {newsletterSection.title}
+                  </h4>
+                )}
+                {newsletterSection.subtitle && (
+                  <p className="footer-newsletter-sub">
+                    {newsletterSection.subtitle}
+                  </p>
+                )}
 
                 <form onSubmit={handleNewsletterSubmit} className="footer-newsletter-form">
                   <div className="footer-input-group">
@@ -431,7 +359,7 @@ export default function Footer() {
                       required
                       value={subscriberEmail}
                       onChange={(e) => setSubscriberEmail(e.target.value)}
-                      placeholder={newsletterSection.placeholder || 'আপনার ইমেইল লিখুন...'}
+                      placeholder={newsletterSection.placeholder || ''}
                       className="footer-input-field"
                       disabled={subscribing}
                     />
@@ -439,28 +367,28 @@ export default function Footer() {
                       type="submit"
                       disabled={subscribing}
                       className="footer-subscribe-btn"
-                      title={newsletterSection.button_text || 'যুক্ত হোন'}
+                      title={newsletterSection.button_text || ''}
                     >
                       {subscribing ? (
                         <div className="footer-spinner" />
                       ) : (
                         <>
                           <Send size={13} />
-                          <span>{newsletterSection.button_text || 'যুক্ত হোন'}</span>
+                          <span>{newsletterSection.button_text || ''}</span>
                         </>
                       )}
                     </button>
                   </div>
                 </form>
 
-                {subscribedSuccess && (
+                {subscribedSuccess && newsletterSection.success_msg && (
                   <motion.div
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="footer-newsletter-success"
                   >
                     <CheckCircle2 size={13} />
-                    <span>{newsletterSection.success_msg || 'ধন্যবাদ! আপনি সফলভাবে যুক্ত হয়েছেন।'}</span>
+                    <span>{newsletterSection.success_msg}</span>
                   </motion.div>
                 )}
 
@@ -474,13 +402,15 @@ export default function Footer() {
           </div>
 
           {/* 3. PAYMENT BADGES & PARTNERS STRIP */}
-          {paymentBadges.enabled !== false && Array.isArray(paymentBadges.items) && (
+          {paymentBadges.enabled === true && Array.isArray(paymentBadges.items) && paymentBadges.items.length > 0 && (
             <div className="footer-payment-strip">
-              <div className="footer-payment-header">
-                <span className="footer-payment-title">
-                  {paymentBadges.title || '১০০% নিরাপদ ও সুরক্ষিত পেমেন্ট পার্টনার'}
-                </span>
-              </div>
+              {paymentBadges.title && (
+                <div className="footer-payment-header">
+                  <span className="footer-payment-title">
+                    {paymentBadges.title}
+                  </span>
+                </div>
+              )}
               <div className="footer-payment-badges-row">
                 {paymentBadges.items
                   .filter((b) => b.enabled !== false)
@@ -508,12 +438,14 @@ export default function Footer() {
         </div>
 
         {/* 4. BOTTOM COPYRIGHT & COMPLIANCE BAR */}
-        {copyrightBar.enabled !== false && (
+        {copyrightBar.enabled === true && (copyrightText || copyrightBar.sub_text) && (
           <div className="footer-bottom-bar">
             <div className="footer-bottom-inner">
-              <div className="footer-copyright-text">
-                {copyrightBar.copyright_text || settings?.footer_text || '© ২০২৬ আড়ৎ এক্সপ্রেস — সর্বস্বত্ব সংরক্ষিত।'}
-              </div>
+              {copyrightText && (
+                <div className="footer-copyright-text">
+                  {copyrightText}
+                </div>
+              )}
               {copyrightBar.sub_text && (
                 <div className="footer-security-stamp">
                   {copyrightBar.show_secure_badge !== false && <ShieldCheck size={13} color="var(--green, #006C4C)" />}
@@ -534,15 +466,6 @@ export default function Footer() {
           settings={settings}
           footerSettings={footerSettings}
           onClose={() => setPolicyModal({ isOpen: false, tab: 'return' })}
-        />
-      )}
-
-      {/* Interactive Order Tracking Modal */}
-      {isOrderTrackingOpen && (
-        <OrderTrackingModal
-          isOpen={true}
-          settings={settings}
-          onClose={() => setIsOrderTrackingOpen(false)}
         />
       )}
     </>

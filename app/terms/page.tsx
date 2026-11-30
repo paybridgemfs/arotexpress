@@ -1,13 +1,33 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FileText, ArrowLeft } from 'lucide-react';
+import { getDB } from '@/app/lib/db';
 
-export const metadata = {
-  title: 'শর্তাবলী ও নিয়মাবলী (Terms of Service) — আড়ৎ এক্সপ্রেস',
-  description: 'আড়ৎ এক্সপ্রেসের ব্যবহারের সাধারণ শর্তাবলী ও নীতিমালা।'
-};
+export const dynamic = 'force-dynamic';
 
-export default function TermsPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const DBManager = await getDB();
+    const settings: any = DBManager.getSettings() || {};
+    const siteName = (settings.site_name || '').trim();
+    return {
+      title: siteName ? `শর্তাবলী ও নিয়মাবলী (Terms of Service) — ${siteName}` : 'শর্তাবলী ও নিয়মাবলী (Terms of Service)',
+      description: siteName ? `${siteName} — ব্যবহারের সাধারণ শর্তাবলী ও নীতিমালা।` : ''
+    };
+  } catch {
+    return { title: 'শর্তাবলী ও নিয়মাবলী (Terms of Service)', description: '' };
+  }
+}
+
+export default async function TermsPage() {
+  let siteName = '';
+  try {
+    const DBManager = await getDB();
+    const settings: any = DBManager.getSettings() || {};
+    siteName = (settings.site_name || '').trim();
+  } catch {}
+
   return (
     <div style={{ maxWidth: '800px', margin: '40px auto', padding: '0 20px', minHeight: '70vh' }}>
       <Link
@@ -45,17 +65,13 @@ export default function TermsPage() {
           </h1>
         </div>
 
-        <p style={{ color: '#64748B', fontSize: '13.5px', marginBottom: '24px' }}>
-          সর্বশেষ আপডেট: ২৮ সেপ্টেম্বর, ২০২৬
-        </p>
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', color: '#334155', lineHeight: '1.7', fontSize: '15px' }}>
           <section>
             <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
               ১. সেবার আওতা ও গ্রহণযোগ্যতা
             </h2>
             <p>
-              <strong>আড়ৎ এক্সপ্রেস (Arot Express)</strong> প্ল্যাটফর্মে প্রবেশ ও ব্যবহারের মাধ্যমে আপনি এই সকল শর্তাবলী মেনে নিতে সম্মত হচ্ছেন।
+              {siteName && <><strong>{siteName}</strong> </>}প্ল্যাটফর্মে প্রবেশ ও ব্যবহারের মাধ্যমে আপনি এই সকল শর্তাবলী মেনে নিতে সম্মত হচ্ছেন।
             </p>
           </section>
 
@@ -64,7 +80,7 @@ export default function TermsPage() {
               ২. অর্ডার ও পেমেন্ট
             </h2>
             <p>
-              পণ্য অর্ডার করার সময় গ্রাহককে সঠিক তথ্য প্রদান করতে হবে। পণ্য পৌঁছানোর পর ক্যাশ অন ডেলিভারি (COD) বা অনুমোদিত মোবাইল ব্যাংকিং (বিকাশ/নগদ) এর মাধ্যমে মূল্য পরিশোধ করতে হবে।
+              পণ্য অর্ডার করার সময় গ্রাহককে সঠিক তথ্য প্রদান করতে হবে। পণ্য পৌঁছানোর পর ক্যাশ অন ডেলিভারি (COD) বা অনুমোদিত মোবাইল ব্যাংকিং এর মাধ্যমে মূল্য পরিশোধ করতে হবে।
             </p>
           </section>
 

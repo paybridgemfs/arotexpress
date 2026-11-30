@@ -4,6 +4,22 @@ import { motion } from 'motion/react';
 import { useStoreData } from '../context/StoreDataContext';
 import SocialLucideIcon from './SocialLucideIcon.jsx';
 
+function getSafeSocialHref(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '#';
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed === '#') return '#';
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (['http:', 'https:', 'mailto:', 'tel:'].includes(parsed.protocol)) {
+      return trimmed;
+    }
+  } catch {
+    return '#';
+  }
+  return '#';
+}
+
 export default function SocialButtons({ variant = 'inline', className = '' }) {
   const { settings = {} } = useStoreData();
 
@@ -64,13 +80,15 @@ export default function SocialButtons({ variant = 'inline', className = '' }) {
           const bgColor = link.bg_color || '#006C4C';
           const textColor = link.text_color || '#ffffff';
           const label = link.text || link.name || 'যোগাযোগ';
+          const safeHref = getSafeSocialHref(link.url);
+          const isExternalHttp = safeHref.startsWith('http://') || safeHref.startsWith('https://');
 
           return (
             <motion.a
               key={link.id || `fixed-soc-${idx}`}
-              href={link.url || '#'}
-              target="_blank"
-              rel="noopener noreferrer"
+              href={safeHref}
+              target={isExternalHttp ? '_blank' : undefined}
+              rel={isExternalHttp ? 'noopener noreferrer' : undefined}
               initial={{ opacity: 0, x: 25 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: idx * 0.08, duration: 0.3 }}
@@ -110,13 +128,15 @@ export default function SocialButtons({ variant = 'inline', className = '' }) {
         const bgColor = link.bg_color || '#006C4C';
         const textColor = link.text_color || '#ffffff';
         const label = link.text || link.name || 'যোগাযোগ';
+        const safeHref = getSafeSocialHref(link.url);
+        const isExternalHttp = safeHref.startsWith('http://') || safeHref.startsWith('https://');
 
         return (
           <motion.a
             key={link.id || `inline-soc-${idx}`}
-            href={link.url || '#'}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={safeHref}
+            target={isExternalHttp ? '_blank' : undefined}
+            rel={isExternalHttp ? 'noopener noreferrer' : undefined}
             whileHover={{ scale: 1.04, y: -1 }}
             whileTap={{ scale: 0.96 }}
             className={`hero-social-btn-inline shape-${shape} size-${size} mode-${displayMode}`}

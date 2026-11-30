@@ -23,19 +23,48 @@ import {
   CalendarRange,
   RotateCcw
 } from 'lucide-react';
-import { toBengaliNumber } from '../utils/bengali.js';
+import { toBengaliNumber, normalizeOrderStatus } from '../utils/bengali.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import Pagination from './Pagination.jsx';
+
+function getBdDateStr(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function isCodPayment(method) {
+  const m = String(method || '').toLowerCase();
+  return !m || m.includes('cod') || m.includes('cash') || m.includes('ক্যাশ');
+}
+
+function parseItemsJson(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export default function DeliveryRiderOrders({
   orders = [],
   initialTab = 'active',
+  initialSearch = '',
   onTabChange,
   onUpdateStatus,
   onOpenReceipt,
   loading
 }) {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch || '');
   const [statusTab, setStatusTab] = useState(initialTab || 'active'); // 'active' | 'today' | 'pending_cash' | 'delivered' | 'all'
   
   // Date Filtering States
@@ -48,12 +77,18 @@ export default function DeliveryRiderOrders({
   const [copiedPhoneId, setCopiedPhoneId] = useState(null);
   const [copiedCodeId, setCopiedCodeId] = useState(null);
 
-  // Sync with initialTab prop when it changes
+  // Sync with initialTab and initialSearch props when they change
   useEffect(() => {
     if (initialTab) {
       setStatusTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    if (initialSearch !== undefined) {
+      setSearchTerm(initialSearch);
+    }
+  }, [initialSearch]);
 
   const handleTabSelect = (tab) => {
     setStatusTab(tab);
@@ -106,34 +141,37 @@ export default function DeliveryRiderOrders({
     setCurrentPage(1);
   }, [statusTab, dateFilter, customStartDate, customEndDate, orderTypeFilter, searchTerm]);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getBdDateStr();
 
   // Filter orders
   const filteredOrders = useMemo(() => {
     const today = new Date();
-    const tStr = today.toISOString().split('T')[0];
+    const tStr = getBdDateStr(today);
 
     const yesterday = new Date();
     yesterday.setDate(today.getDate() - 1);
-    const yStr = yesterday.toISOString().split('T')[0];
+    const yStr = getBdDateStr(yesterday);
 
     const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(today.getDate() - 7);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
+    sevenDaysAgo.setDate(today.getDate() - 6);
+    const sevenDaysAgoStr = getBdDateStr(sevenDaysAgo);
+
+    const currentMonthPrefix = tStr.slice(0, 7);
 
     return orders.filter((o) => {
-      const isDelivered = o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন';
-      const isCancelled = o.status === 'cancelled' || o.status === 'বাতিল';
+      const norm = normalizeOrderStatus(o.status);
+      const isDelivered = norm === 'delivered';
+      const isCancelled = norm === 'cancelled';
       const isActive = !isDelivered && !isCancelled;
-      const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
-      const isPackage = Boolean(o.is_package || o.isPackage || (o.order_code && o.order_code.startsWith('PK-')) || (o.order_type === 'package'));
+      const isCOD = isCodPayment(o.payment_method);
+      const isPackage = Boolean(o.is_package || o.isPackage || o.is_package_order || (o.order_code && o.order_code.startsWith('PK-')) || (o.order_type === 'package'));
 
       // Status tab
       if (statusTab === 'active' && !isActive) return false;
       if (statusTab === 'delivered' && !isDelivered) return false;
       if (statusTab === 'today') {
         const d = o.delivered_at || o.created_at || '';
-        if (!d.startsWith(tStr)) return false;
+        if (!d || getBdDateStr(d) !== tStr) return false;
       }
       if (statusTab === 'pending_cash' && (!isActive || !isCOD)) return false;
 
@@ -141,21 +179,21 @@ export default function DeliveryRiderOrders({
       if (orderTypeFilter === 'regular' && isPackage) return false;
       if (orderTypeFilter === 'package' && !isPackage) return false;
 
-      // Date filtering
+      // Date filtering (Bangladesh local time)
       const rawDate = isDelivered && o.delivered_at ? o.delivered_at : (o.created_at || '');
       if (dateFilter !== 'all') {
         if (!rawDate) return false;
-        const dObj = new Date(rawDate);
-        const dStr = rawDate.slice(0, 10);
+        const dStr = getBdDateStr(rawDate);
+        if (!dStr) return false;
 
         if (dateFilter === 'today') {
           if (dStr !== tStr) return false;
         } else if (dateFilter === 'yesterday') {
           if (dStr !== yStr) return false;
         } else if (dateFilter === 'last_7_days') {
-          if (dObj < sevenDaysAgo) return false;
+          if (dStr < sevenDaysAgoStr || dStr > tStr) return false;
         } else if (dateFilter === 'this_month') {
-          if (dObj.getMonth() !== today.getMonth() || dObj.getFullYear() !== today.getFullYear()) return false;
+          if (dStr.slice(0, 7) !== currentMonthPrefix) return false;
         } else if (dateFilter === 'custom') {
           if (customStartDate && dStr < customStartDate) return false;
           if (customEndDate && dStr > customEndDate) return false;
@@ -181,44 +219,42 @@ export default function DeliveryRiderOrders({
     return filteredOrders.slice(start, start + pageSize);
   }, [filteredOrders, currentPage, pageSize]);
 
-  const activeCount = orders.filter(
-    (o) => o.status !== 'delivered' && o.status !== 'ডেলিভার্ড' && o.status !== 'সম্পন্ন' && o.status !== 'cancelled' && o.status !== 'বাতিল'
-  ).length;
+  const activeCount = orders.filter((o) => {
+    const norm = normalizeOrderStatus(o.status);
+    return norm !== 'delivered' && norm !== 'cancelled';
+  }).length;
 
   const deliveredCount = orders.filter(
-    (o) => o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন'
+    (o) => normalizeOrderStatus(o.status) === 'delivered'
   ).length;
 
   const todayCount = orders.filter((o) => {
     const d = o.delivered_at || o.created_at || '';
-    return d.startsWith(todayStr);
+    return d && getBdDateStr(d) === todayStr;
   }).length;
 
   const pendingCashOrders = orders.filter((o) => {
-    const isDelivered = o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন';
-    const isCancelled = o.status === 'cancelled' || o.status === 'বাতিল';
-    const isActive = !isDelivered && !isCancelled;
-    const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
-    return isActive && isCOD;
+    const norm = normalizeOrderStatus(o.status);
+    const isActive = norm !== 'delivered' && norm !== 'cancelled';
+    return isActive && isCodPayment(o.payment_method);
   });
 
   const totalPendingCash = pendingCashOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
   
   const todayDeliveredOrders = orders.filter((o) => {
-    const isDelivered = o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন';
+    const isDelivered = normalizeOrderStatus(o.status) === 'delivered';
     const d = o.delivered_at || o.created_at || '';
-    return isDelivered && d.startsWith(todayStr);
+    return isDelivered && d && getBdDateStr(d) === todayStr;
   });
 
   const todayCollectedCash = todayDeliveredOrders.reduce((sum, o) => {
-    const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
-    return isCOD ? sum + (Number(o.total_amount) || 0) : sum;
+    return isCodPayment(o.payment_method) ? sum + (Number(o.total_amount) || 0) : sum;
   }, 0);
 
   // Open delivery confirm modal
   const handleOpenConfirmModal = (order) => {
     setConfirmModalOrder(order);
-    const isCOD = !order.payment_method || order.payment_method.toLowerCase().includes('cash') || order.payment_method.includes('ক্যাশ');
+    const isCOD = isCodPayment(order.payment_method);
     setDeliveryNote(isCOD ? `নগদ ৳${toBengaliNumber(order.total_amount)} গ্রহণ করা হয়েছে।` : 'পণ্য হস্তান্তর সম্পন্ন।');
   };
 
@@ -636,14 +672,17 @@ export default function DeliveryRiderOrders({
       {!loading && paginatedOrders.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {paginatedOrders.map((order) => {
-            const isDelivered = order.status === 'delivered' || order.status === 'ডেলিভার্ড' || order.status === 'সম্পন্ন';
-            const isCancelled = order.status === 'cancelled' || order.status === 'বাতিল';
-            const isCOD = !order.payment_method || order.payment_method.toLowerCase().includes('cash') || order.payment_method.includes('ক্যাশ');
-            const code = order.order_code || `#ORD-${order.id}`;
+            const norm = normalizeOrderStatus(order.status);
+            const isDelivered = norm === 'delivered';
+            const isCancelled = norm === 'cancelled';
+            const isCOD = isCodPayment(order.payment_method);
+            const isPackageOrder = Boolean(order.is_package || order.isPackage || order.is_package_order || (order.order_code && order.order_code.startsWith('PK-')) || order.order_type === 'package');
+            const code = order.order_code || (isPackageOrder ? `#PK-${order.id}` : `#ORD-${order.id}`);
+            const orderItems = parseItemsJson(order.items_json || order.items);
 
             return (
               <div
-                key={order.order_code ? `rider-ord-${order.order_code}` : `rider-ord-${order.is_package ? 'pkg' : 'reg'}-${order.id}`}
+                key={`rider-ord-${isPackageOrder ? 'pkg' : 'reg'}-${order.id}`}
                 className="rider-card-modern"
                 style={{
                   borderLeft: `5px solid ${isDelivered ? '#16a34a' : isCancelled ? '#ef4444' : '#eab308'}`
@@ -822,32 +861,36 @@ export default function DeliveryRiderOrders({
                 <div>
                   <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--ink)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <Package size={14} color="var(--green)" />
-                    <span>পণ্যসমূহ ({toBengaliNumber(order.items_json?.length || (order.items && order.items.length) || 0)} টি আইটেম):</span>
+                    <span>পণ্যসমূহ ({toBengaliNumber(orderItems.length)} টি আইটেম):</span>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {(order.items_json || order.items || []).map((item, idx) => (
-                      <span
-                        key={idx}
-                        style={{
-                          fontSize: '12px',
-                          padding: '4px 10px',
-                          background: '#f1f5f9',
-                          borderRadius: '6px',
-                          border: '1px solid #e2e8f0',
-                          color: 'var(--ink)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px'
-                        }}
-                      >
-                        {item.productId ? (
-                          <span style={{ color: '#15803d', fontWeight: 800, fontSize: '11px', background: '#dcfce7', padding: '1px 5px', borderRadius: '4px' }}>
-                            #{item.productId}
-                          </span>
-                        ) : null}
-                        <strong>{item.brand || item.product_name || item.name}</strong> — {toBengaliNumber(item.qty || item.quantity || 1)} {item.unit || ''} (৳{toBengaliNumber((item.price || item.unit_price || 0) * (item.qty || item.quantity || 1))})
-                      </span>
-                    ))}
+                    {orderItems.map((item, idx) => {
+                      const itemQty = Number(item.qty ?? item.quantity ?? 1) || 1;
+                      const unitPrice = Number(item.final_price ?? item.price ?? item.unit_price ?? 0) || 0;
+                      return (
+                        <span
+                          key={idx}
+                          style={{
+                            fontSize: '12px',
+                            padding: '4px 10px',
+                            background: '#f1f5f9',
+                            borderRadius: '6px',
+                            border: '1px solid #e2e8f0',
+                            color: 'var(--ink)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px'
+                          }}
+                        >
+                          {item.productId ? (
+                            <span style={{ color: '#15803d', fontWeight: 800, fontSize: '11px', background: '#dcfce7', padding: '1px 5px', borderRadius: '4px' }}>
+                              #{item.productId}
+                            </span>
+                          ) : null}
+                          <strong>{item.product_name || item.brand || item.name || 'পণ্য'}</strong> — {toBengaliNumber(itemQty)} {item.unit || ''} (৳{toBengaliNumber(unitPrice * itemQty)})
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -897,8 +940,8 @@ export default function DeliveryRiderOrders({
                     <span>ক্যাশ মেমো / রসিদ</span>
                   </button>
 
-                  {/* PRIMARY ACTION: ONE SIMPLE PROMINENT BUTTON */}
-                  {!isDelivered && (
+                  {/* PRIMARY ACTION: ONE SIMPLE PROMINENT BUTTON (hidden for delivered & cancelled orders) */}
+                  {!isDelivered && !isCancelled && (
                     <motion.button
                       type="button"
                       className="rider-confirm-btn"

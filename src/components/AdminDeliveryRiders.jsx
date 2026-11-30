@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Truck, Plus, Search, Edit2, Trash2, Phone, PhoneCall, Check, X, MapPin, User, ShieldCheck, AlertCircle, RefreshCw, Loader2 } from 'lucide-react';
-import { toBengaliNumber } from '../utils/bengali.js';
+import { toBengaliNumber, normalizeOrderStatus } from '../utils/bengali.js';
 
 export default function AdminDeliveryRiders({ adminToken, orders = [], packageOrders = [], deliveryAreas: propAreas = [], showToast }) {
   const [riders, setRiders] = useState([]);
@@ -18,7 +18,7 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
-    vehicle: 'মোটরসাইকেল',
+    vehicle: '',
     area: '',
     address: '',
     is_active: true
@@ -73,8 +73,8 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
     setFormData({
       name: '',
       phone: '',
-      password: '123456',
-      vehicle: 'মোটরসাইকেল',
+      password: '',
+      vehicle: '',
       area: '',
       address: '',
       is_active: true
@@ -88,7 +88,7 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
       name: rider.name,
       phone: rider.phone,
       password: '',
-      vehicle: rider.vehicle || 'মোটরসাইকেল',
+      vehicle: rider.vehicle || '',
       area: rider.area || '',
       address: rider.address || '',
       is_active: rider.is_active !== undefined ? rider.is_active : true
@@ -100,6 +100,10 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
     e.preventDefault();
     if (!formData.name.trim() || !formData.phone.trim()) {
       showToast('রাইডারের নাম এবং মোবাইল নম্বর আবশ্যক');
+      return;
+    }
+    if (!editingRider && (!formData.password || formData.password.trim().length < 6)) {
+      showToast('নতুন রাইডারের জন্য কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন');
       return;
     }
 
@@ -213,10 +217,10 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
       (o) => (o.delivery_rider_id && o.delivery_rider_id === riderId) || (o.delivery_rider_phone && o.delivery_rider_phone === riderPhone)
     );
     const activeShipments = assignedOrders.filter(
-      (o) => o.status === 'shipped' || o.status === 'পাঠানো হয়েছে' || o.status === 'অন-ওয়ে'
+      (o) => normalizeOrderStatus(o.status) === 'shipped'
     ).length;
     const deliveredCount = assignedOrders.filter(
-      (o) => o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন'
+      (o) => normalizeOrderStatus(o.status) === 'delivered'
     ).length;
 
     return { total: assignedOrders.length, active: activeShipments, delivered: deliveredCount };
@@ -288,7 +292,11 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
         <div style={{ background: 'var(--cream-card)', padding: '14px 16px', borderRadius: '6px', border: '1px solid var(--rule)' }}>
           <div style={{ fontSize: '12px', color: 'var(--muted)' }}>চলমান ডেলিভারি (Shipped)</div>
           <div className="mono" style={{ fontSize: '22px', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>
-            {toBengaliNumber(orders.filter((o) => (o.status === 'shipped' || o.status === 'পাঠানো হয়েছে') && o.delivery_rider_id).length)} টি
+            {toBengaliNumber(
+              [...(orders || []), ...(packageOrders || [])].filter(
+                (o) => normalizeOrderStatus(o.status) === 'shipped' && (o.delivery_rider_id || o.delivery_rider_phone)
+              ).length
+            )} টি
           </div>
         </div>
       </div>
@@ -526,10 +534,12 @@ export default function AdminDeliveryRiders({ adminToken, orders = [], packageOr
                       {editingRider ? 'লগইন পাসওয়ার্ড (পরিবর্তন করতে চাইলে লিখুন)' : 'লগইন পাসওয়ার্ড *'}
                     </label>
                     <input
-                      type="text"
-                      placeholder={editingRider ? 'অপরিবর্তিত রাখতে ফাঁকা রাখুন' : 'ডিফল্ট: 123456'}
+                      type="password"
+                      placeholder={editingRider ? 'অপরিবর্তিত রাখতে ফাঁকা রাখুন' : 'কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন'}
                       value={formData.password || ''}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      required={!editingRider}
+                      minLength={6}
                       style={{ width: '100%', padding: '8px 10px', borderRadius: '4px', border: '1px solid var(--rule)' }}
                     />
                     <span style={{ fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px', display: 'block' }}>

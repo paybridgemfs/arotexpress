@@ -11,9 +11,9 @@ function resolveAbsoluteUrl(url: string, baseUrl: string): string {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const cleanBase = (baseUrl || '').replace(/\/+$/, '');
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
-  return `${cleanBase}${cleanPath}`;
+  return cleanBase ? `${cleanBase}${cleanPath}` : cleanPath;
 }
 
 export async function generateMetadata({
@@ -23,7 +23,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const resolvedParams = await params;
   const catId = parseInt(resolvedParams.id, 10);
-  const siteUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://arot-express.com';
+  const siteUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
 
   try {
     const DBManager = await getDB();
@@ -32,15 +32,13 @@ export async function generateMetadata({
     const cat = categories.find((c: any) => c.id === catId || String(c.id) === String(resolvedParams.id));
 
     if (cat) {
-      const siteName = (settings.site_name || 'Arot Express').trim();
-      const title = `${cat.bn} (${cat.en}) — ${siteName}`;
+      const siteName = (settings.site_name || '').trim();
+      const title = siteName ? `${cat.bn} (${cat.en}) — ${siteName}` : `${cat.bn} (${cat.en})`;
       const brandNames = (cat.brands || []).map((b: any) => b.name).join(', ');
-      const description = brandNames
-        ? `${cat.bn} এর উপলব্ধ ব্র্যান্ড ও পণ্য: ${brandNames}। আড়ত দরে অনলাইনে অর্ডার করুন।`
-        : `${cat.bn} (${cat.en}) পণ্য আড়ত দরে ঘরে বসে অর্ডার করুন।`;
+      const description = brandNames ? `${cat.bn}: ${brandNames}` : '';
 
-      // Select category image (or first brand image, or store banner as fallback)
-      const rawImage = cat.icon || ((cat as any).image as string) || (cat.brands && cat.brands.length > 0 && cat.brands[0].image ? cat.brands[0].image : '') || settings.banner_url || settings.logo_image_url || '';
+      const isUrl = (v: unknown): v is string => typeof v === 'string' && (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('/'));
+      const rawImage = [cat.icon, (cat as any).image].find(isUrl) || '';
       const absoluteImageUrl = rawImage ? resolveAbsoluteUrl(rawImage, siteUrl) : '';
 
       const ogImages = absoluteImageUrl
@@ -62,8 +60,8 @@ export async function generateMetadata({
         openGraph: {
           title,
           description,
-          url: `${siteUrl.replace(/\/+$/, '')}/category/${cat.id}`,
-          siteName,
+          url: siteUrl ? `${siteUrl.replace(/\/+$/, '')}/category/${cat.id}` : undefined,
+          siteName: siteName || undefined,
           locale: 'bn_BD',
           type: 'website',
           images: ogImages
@@ -76,13 +74,11 @@ export async function generateMetadata({
         }
       };
     }
-  } catch (e) {
-    // fallback
-  }
+  } catch {}
 
   return {
-    title: 'ক্যাটাগরি বিস্তারিত — Arot Express',
-    description: 'তাজা পাইকারি ও খুচরা মুদি বাজার'
+    title: '',
+    description: ''
   };
 }
 
@@ -95,7 +91,8 @@ export default async function CategoryDetailPage({
   const categoryIdParam = resolvedParams.id;
   const numId = parseInt(categoryIdParam, 10);
 
-  const siteUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://arot-express.com';
+  const siteUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, '');
   let category: any = null;
   let settings: any = {};
   try {
@@ -106,10 +103,9 @@ export default async function CategoryDetailPage({
   } catch (err) {
     console.error('SSR Category fetch error:', err);
   }
-  const siteName = (settings.site_name || 'Arot Express').trim();
+  const siteName = (settings.site_name || '').trim();
 
-  // JSON-LD for Breadcrumbs and ItemList
-  const jsonLd = category ? {
+  const jsonLd = category && cleanSiteUrl ? {
     '@context': 'https://schema.org',
     '@graph': [
       {
@@ -118,21 +114,20 @@ export default async function CategoryDetailPage({
           {
             '@type': 'ListItem',
             'position': 1,
-            'name': 'Home',
-            'item': siteUrl
+            'name': siteName || 'Home',
+            'item': cleanSiteUrl
           },
           {
             '@type': 'ListItem',
             'position': 2,
             'name': category.bn,
-            'item': `${siteUrl.replace(/\/+$/, '')}/category/${category.id}`
+            'item': `${cleanSiteUrl}/category/${category.id}`
           }
         ]
       },
       {
         '@type': 'ItemList',
         'name': category.bn,
-        'description': `${category.bn} এর সকল পণ্য তালিকা`,
         'itemListElement': (category.brands || []).map((b: any, index: number) => ({
           '@type': 'ListItem',
           'position': index + 1,
@@ -140,16 +135,13 @@ export default async function CategoryDetailPage({
             '@type': 'Product',
             'name': b.name,
             'image': b.image ? resolveAbsoluteUrl(b.image, siteUrl) : undefined,
-            'description': `${b.name} (${b.unit}) - ৳${b.price}`,
-            'brand': {
-              '@type': 'Brand',
-              'name': siteName
-            },
+            'description': `${b.name}${b.unit ? ` (${b.unit})` : ''} - ৳${b.price}`,
+            ...(siteName ? { 'brand': { '@type': 'Brand', 'name': siteName } } : {}),
             'offers': {
               '@type': 'Offer',
               'priceCurrency': 'BDT',
               'price': b.price,
-              'availability': (b.stock === undefined || b.stock > 0) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+              'availability': (b.stock !== undefined && b.stock > 0 && !b.force_stock_out) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
             }
           }
         }))

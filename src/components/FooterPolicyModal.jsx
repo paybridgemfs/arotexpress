@@ -48,10 +48,10 @@ export default function FooterPolicyModal({
     { id: 'about', label: 'আমাদের সম্পর্কে', icon: <Building2 size={15} /> }
   ];
 
-  const brandName = footerSettings?.brand_section?.title || settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const helpline = footerSettings?.brand_section?.helpline || settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
-  const email = footerSettings?.brand_section?.email || 'support@arotexpress.com';
-  const address = footerSettings?.brand_section?.address || settings?.site_address || 'ঢাকা, বাংলাদেশ';
+  const brandName = footerSettings?.brand_section?.title || settings?.site_name || '';
+  const helpline = footerSettings?.brand_section?.helpline || settings?.site_helpline || '';
+  const email = footerSettings?.brand_section?.email || '';
+  const address = footerSettings?.brand_section?.address || settings?.site_address || '';
 
   return (
     <AnimatePresence>
@@ -110,7 +110,7 @@ export default function FooterPolicyModal({
               </div>
               <div>
                 <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700' }}>
-                  {brandName} — গ্রাহক সেবা ও পলিসি
+                  {brandName ? `${brandName} — গ্রাহক সেবা ও পলিসি` : 'গ্রাহক সেবা ও পলিসি'}
                 </h3>
                 <p style={{ margin: 0, fontSize: '11.5px', opacity: 0.85 }}>
                   স্বচ্ছতা ও বিশ্বস্ততার সাথে সেরা গ্রোসারি শপিং অভিজ্ঞতা
@@ -197,9 +197,11 @@ export default function FooterPolicyModal({
                     <li><strong>রিফান্ড পদ্ধতি:</strong> অগ্রিম পেমেন্ট করা থাকলে ২৪-৭২ ঘণ্টার মধ্যে মূল পেমেন্ট মেথডে রিফান্ড সম্পন্ন হয়।</li>
                   </ul>
                 </div>
-                <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--muted, #666)' }}>
-                  যেকোনো প্রয়োজনে সরাসরি যোগাযোগ করুন আমাদের হটলাইনে: <strong>{helpline}</strong>
-                </p>
+                {helpline && (
+                  <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--muted, #666)' }}>
+                    যেকোনো প্রয়োজনে সরাসরি যোগাযোগ করুন আমাদের হটলাইনে: <strong>{helpline}</strong>
+                  </p>
+                )}
               </div>
             )}
 
@@ -308,19 +310,25 @@ export default function FooterPolicyModal({
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: 'var(--green, #006C4C)' }}>
                   <Building2 size={18} />
-                  <h4 style={{ margin: 0, fontSize: '16px', fontWeight: '700' }}>আমাদের সম্পর্কে (About {brandName})</h4>
+                  <h4 style={{ margin: 0, fontSize: '16px', fontWeight: '700' }}>
+                    {brandName ? `আমাদের সম্পর্কে (${brandName})` : 'আমাদের সম্পর্কে'}
+                  </h4>
                 </div>
-                <p style={{ margin: '0 0 12px 0' }}>
-                  <strong>{brandName}</strong> হলো অনলাইন গ্রোসারি ডেলিভারি প্ল্যাটফর্ম। আমাদের লক্ষ্য হলো সরাসরি আড়ৎ ও উৎপাদনকারী থেকে খাঁটি ও তাজা মুদি পণ্য প্রতিটি পরিবারের ঘরে ঘরে সাশ্রয়ী মূল্যে পৌঁছে দেওয়া।
-                </p>
-                <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid var(--rule, #e5e0d8)' }}>
-                  <div style={{ fontWeight: '700', marginBottom: '6px', fontSize: '13px' }}>যোগাযোগের ঠিকানা ও হটলাইন:</div>
-                  <div style={{ fontSize: '12.5px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={13} color="var(--green, #006C4C)" /> <span>ঠিকানা: {address}</span></div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Phone size={13} color="var(--green, #006C4C)" /> <span>হটলাইন: {helpline}</span></div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Mail size={13} color="var(--green, #006C4C)" /> <span>ইমেইল: {email}</span></div>
+                {brandName && (
+                  <p style={{ margin: '0 0 12px 0' }}>
+                    <strong>{brandName}</strong> হলো অনলাইন গ্রোসারি ডেলিভারি প্ল্যাটফর্ম।
+                  </p>
+                )}
+                {(address || helpline || email) && (
+                  <div style={{ background: '#ffffff', padding: '12px', borderRadius: '8px', border: '1px solid var(--rule, #e5e0d8)' }}>
+                    <div style={{ fontWeight: '700', marginBottom: '6px', fontSize: '13px' }}>যোগাযোগের ঠিকানা ও হটলাইন:</div>
+                    <div style={{ fontSize: '12.5px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      {address && <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={13} color="var(--green, #006C4C)" /> <span>ঠিকানা: {address}</span></div>}
+                      {helpline && <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Phone size={13} color="var(--green, #006C4C)" /> <span>হটলাইন: {helpline}</span></div>}
+                      {email && <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Mail size={13} color="var(--green, #006C4C)" /> <span>ইমেইল: {email}</span></div>}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 

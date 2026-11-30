@@ -43,6 +43,29 @@ import { toBengaliNumber } from '../utils/bengali.js';
 import { printElement } from '../utils/printHelper.js';
 import { useStoreData } from '../context/StoreDataContext';
 
+function getBdDateStr(dateInput = new Date()) {
+  if (!dateInput) return '';
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    return dateInput.trim();
+  }
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+}
+
+function parseItemsJson(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export default function AdminFinanceTracker({
   adminToken,
   orders = [],
@@ -80,7 +103,7 @@ export default function AdminFinanceTracker({
     title: '',
     category: 'দোকান ভাড়া',
     amount: '',
-    expense_date: new Date().toISOString().split('T')[0],
+    expense_date: getBdDateStr(),
     notes: ''
   });
   const [submitting, setSubmitting] = useState(false);
@@ -126,7 +149,7 @@ export default function AdminFinanceTracker({
       title: '',
       category: 'দোকান ভাড়া',
       amount: '',
-      expense_date: new Date().toISOString().split('T')[0],
+      expense_date: getBdDateStr(),
       notes: ''
     });
     setIsModalOpen(true);
@@ -138,7 +161,7 @@ export default function AdminFinanceTracker({
       title: exp.title,
       category: exp.category,
       amount: exp.amount,
-      expense_date: exp.expense_date ? exp.expense_date.split('T')[0] : new Date().toISOString().split('T')[0],
+      expense_date: exp.expense_date ? getBdDateStr(exp.expense_date) : getBdDateStr(),
       notes: exp.notes || ''
     });
     setIsModalOpen(true);
@@ -223,18 +246,20 @@ export default function AdminFinanceTracker({
     }
   };
 
-  // Date filtering logic
+  // Date filtering logic (Asia/Dhaka)
   const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
+  const todayStr = getBdDateStr(now);
 
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = yesterday.toISOString().split('T')[0];
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const yesterdayStr = getBdDateStr(yesterday);
+
+  const weekAgoStr = getBdDateStr(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+  const currentMonthPrefix = todayStr.slice(0, 7);
 
   // Filtered Expenses
   const filteredExpenses = useMemo(() => {
     return expenses.filter((exp) => {
-      const expDate = exp.expense_date ? exp.expense_date.split('T')[0] : '';
+      const expDate = exp.expense_date ? getBdDateStr(exp.expense_date) : '';
       
       // Category match
       if (filterCategory !== 'all' && exp.category !== filterCategory) {
@@ -244,23 +269,14 @@ export default function AdminFinanceTracker({
       // Period match
       if (filterPeriod === 'today') return expDate === todayStr;
       if (filterPeriod === 'yesterday') return expDate === yesterdayStr;
-      if (filterPeriod === 'week') {
-        const weekAgo = new Date();
-        weekAgo.setDate(weekAgo.getDate() - 7);
-        return new Date(expDate) >= weekAgo;
-      }
-      if (filterPeriod === 'month') {
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-        const d = new Date(expDate);
-        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-      }
+      if (filterPeriod === 'week') return expDate >= weekAgoStr && expDate <= todayStr;
+      if (filterPeriod === 'month') return expDate.startsWith(currentMonthPrefix);
       if (filterPeriod === 'custom' && customStartDate && customEndDate) {
         return expDate >= customStartDate && expDate <= customEndDate;
       }
       return true;
     });
-  }, [expenses, filterCategory, filterPeriod, customStartDate, customEndDate, todayStr, yesterdayStr]);
+  }, [expenses, filterCategory, filterPeriod, customStartDate, customEndDate, todayStr, yesterdayStr, weekAgoStr, currentMonthPrefix]);
 
   const totalFilteredExpenses = useMemo(() => {
     return filteredExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
@@ -276,26 +292,20 @@ export default function AdminFinanceTracker({
       if (orderSourceFilter === 'regular' && o.is_package_order) return false;
       if (orderSourceFilter === 'package' && !o.is_package_order) return false;
 
-      const ordDate = o.created_at ? o.created_at.split('T')[0] : '';
+      const ordDate = getBdDateStr(o.delivered_at || o.created_at);
       if (filterPeriod === 'today') return ordDate === todayStr;
       if (filterPeriod === 'yesterday') return ordDate === yesterdayStr;
-      if (filterPeriod === 'week') {
-        const weekAgo = new Date();
-        weekAgo.setDate(weekAgo.getDate() - 7);
-        return new Date(ordDate) >= weekAgo;
-      }
-      if (filterPeriod === 'month') {
-        const d = new Date(ordDate);
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      }
+      if (filterPeriod === 'week') return ordDate >= weekAgoStr && ordDate <= todayStr;
+      if (filterPeriod === 'month') return ordDate.startsWith(currentMonthPrefix);
       if (filterPeriod === 'custom' && customStartDate && customEndDate) {
         return ordDate >= customStartDate && ordDate <= customEndDate;
       }
       return true;
     });
-  }, [combinedOrdersList, orderSourceFilter, filterPeriod, customStartDate, customEndDate, todayStr, yesterdayStr]);
+  }, [combinedOrdersList, orderSourceFilter, filterPeriod, customStartDate, customEndDate, todayStr, yesterdayStr, weekAgoStr, currentMonthPrefix]);
 
   let totalSales = 0;
+  let totalMerchSales = 0;
   let regularSales = 0;
   let packageSales = 0;
   let totalCOGS = 0;
@@ -304,7 +314,10 @@ export default function AdminFinanceTracker({
 
   deliveredOrders.forEach((o) => {
     const amt = Number(o.total_amount) || 0;
+    const deliveryFee = Number(o.delivery_fee) || 0;
+    const merchAmt = Math.max(0, amt - deliveryFee);
     totalSales += amt;
+    totalMerchSales += merchAmt;
     if (o.is_package_order) {
       packageSales += amt;
       packageOrderCount++;
@@ -313,35 +326,38 @@ export default function AdminFinanceTracker({
       regularOrderCount++;
     }
 
-    const items = Array.isArray(o.items_json) ? o.items_json : (typeof o.items_json === 'string' ? JSON.parse(o.items_json) : []);
+    const items = parseItemsJson(o.items_json);
     items.forEach((it) => {
-      const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : Math.round((Number(it.price) || 0) * 0.85);
+      const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : 0;
       totalCOGS += cost * (Number(it.qty) || 1);
     });
   });
 
-  const grossProfit = Number((totalSales - totalCOGS).toFixed(2));
+  const grossProfit = Number((totalMerchSales - totalCOGS).toFixed(2));
   const netProfit = Number((grossProfit - totalFilteredExpenses).toFixed(2));
 
   // Process Daily Aggregates for Charting
   const chartData = useMemo(() => {
     const dayMap = {};
 
-    // 1. Accumulate Sales and COGS per day
+    // 1. Accumulate Sales and COGS per day (using delivered_at || created_at in BD time)
     deliveredOrders.forEach((order) => {
-      if (!order.created_at) return;
-      const date = order.created_at.split('T')[0];
+      const date = getBdDateStr(order.delivered_at || order.created_at);
+      if (!date) return;
       if (!dayMap[date]) {
-        dayMap[date] = { date, revenue: 0, cogs: 0, expense: 0, ordersCount: 0 };
+        dayMap[date] = { date, revenue: 0, merchRevenue: 0, cogs: 0, expense: 0, ordersCount: 0 };
       }
       let orderCost = 0;
-      const items = Array.isArray(order.items_json) ? order.items_json : (typeof order.items_json === 'string' ? JSON.parse(order.items_json) : []);
+      const items = parseItemsJson(order.items_json);
       items.forEach((it) => {
-        const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : Math.round((Number(it.price) || 0) * 0.85);
+        const cost = Number(it.cost_price) > 0 ? Number(it.cost_price) : 0;
         orderCost += cost * (Number(it.qty) || 1);
       });
 
-      dayMap[date].revenue += Number(order.total_amount) || 0;
+      const amt = Number(order.total_amount) || 0;
+      const deliveryFee = Number(order.delivery_fee) || 0;
+      dayMap[date].revenue += amt;
+      dayMap[date].merchRevenue += Math.max(0, amt - deliveryFee);
       dayMap[date].cogs += orderCost;
       dayMap[date].ordersCount += 1;
     });
@@ -349,9 +365,10 @@ export default function AdminFinanceTracker({
     // 2. Accumulate Expenses per day
     filteredExpenses.forEach((exp) => {
       if (!exp.expense_date) return;
-      const date = exp.expense_date.split('T')[0];
+      const date = getBdDateStr(exp.expense_date);
+      if (!date) return;
       if (!dayMap[date]) {
-        dayMap[date] = { date, revenue: 0, cogs: 0, expense: 0, ordersCount: 0 };
+        dayMap[date] = { date, revenue: 0, merchRevenue: 0, cogs: 0, expense: 0, ordersCount: 0 };
       }
       dayMap[date].expense += Number(exp.amount) || 0;
     });
@@ -359,7 +376,7 @@ export default function AdminFinanceTracker({
     const list = Object.values(dayMap).sort((a, b) => a.date.localeCompare(b.date));
 
     return list.map((d) => {
-      const gross = d.revenue - d.cogs;
+      const gross = d.merchRevenue - d.cogs;
       const net = gross - d.expense;
       const parts = d.date.split('-');
       return {
@@ -375,7 +392,8 @@ export default function AdminFinanceTracker({
   const expenseCategoryBreakdown = useMemo(() => {
     const catMap = {};
     filteredExpenses.forEach((e) => {
-      const cat = e.category || 'বিবিধ খরচ';
+      const cat = e.category || '';
+      if (!cat) return;
       catMap[cat] = (catMap[cat] || 0) + (Number(e.amount) || 0);
     });
     return Object.entries(catMap).map(([name, value]) => ({ name, value }));
@@ -394,13 +412,13 @@ export default function AdminFinanceTracker({
   const storeData = useStoreData() || {};
   const settings = storeData.settings || {};
   const logoImageUrl = settings.logo_image_url || '';
-  const siteName = settings.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline = settings.site_tagline || 'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার';
+  const siteName = settings.site_name || '';
+  const siteTagline = settings.site_tagline || '';
 
   const handlePrint = () => {
     printElement('printable-finance-tracker', {
       type: 'a4',
-      title: `Finance-Report-${new Date().toISOString().slice(0, 10)}`
+      title: `Finance-Report-${getBdDateStr()}`
     });
   };
 

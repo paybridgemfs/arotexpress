@@ -34,8 +34,6 @@ export default function AdminBulkProducts({
   showToast,
   onClose
 }) {
-  if (isOpen === false) return null;
-
   const [categories, setCategories] = useState(initialCategories || []);
   const [loadingData, setLoadingData] = useState(false);
   const [activeTab, setActiveTab] = useState('export'); // 'export' | 'import'
@@ -55,12 +53,13 @@ export default function AdminBulkProducts({
 
   // Synchronize or auto-fetch categories if empty
   useEffect(() => {
+    if (isOpen === false) return;
     if (initialCategories && initialCategories.length > 0) {
       setCategories(initialCategories);
     } else {
       fetchCategories();
     }
-  }, [initialCategories]);
+  }, [initialCategories, isOpen]);
 
   const fetchCategories = async () => {
     setLoadingData(true);
@@ -90,14 +89,14 @@ export default function AdminBulkProducts({
           allStoreProducts.push({
             productId: brand.id || '',
             categoryId: cat.id,
-            categoryName: cat.bn || cat.en || 'সাধারণ',
+            categoryName: cat.bn || cat.en || '',
             categoryEn: cat.en || '',
-            group: cat.group || 'staples',
+            group: cat.group || '',
             brandName: brand.name || '',
-            unit: brand.unit || 'প্রতি কেজি',
+            unit: brand.unit || '',
             price: Number(brand.price) || 0,
             costPrice: Number(brand.cost_price) || 0,
-            stock: brand.stock !== undefined && brand.stock !== null ? Number(brand.stock) : 100,
+            stock: brand.stock !== undefined && brand.stock !== null ? Number(brand.stock) : 0,
             forceStockOut: !!brand.force_stock_out
           });
         });
@@ -141,7 +140,7 @@ export default function AdminBulkProducts({
         p.categoryName || '',
         p.categoryEn || '',
         p.brandName || '',
-        p.unit || 'প্রতি কেজি',
+        p.unit || '',
         p.price,
         p.costPrice,
         p.stock,
@@ -204,7 +203,7 @@ export default function AdminBulkProducts({
         const safeCatBn = `"${(p.categoryName || '').replace(/"/g, '""')}"`;
         const safeCatEn = `"${(p.categoryEn || '').replace(/"/g, '""')}"`;
         const safeBrand = `"${(p.brandName || '').replace(/"/g, '""')}"`;
-        const safeUnit = `"${(p.unit || 'প্রতি কেজি').replace(/"/g, '""')}"`;
+        const safeUnit = `"${(p.unit || '').replace(/"/g, '""')}"`;
         const statusText = p.forceStockOut ? 'স্টক আউট' : (p.stock <= 0 ? 'মজুত শেষ' : 'সচল');
 
         return [
@@ -518,16 +517,21 @@ export default function AdminBulkProducts({
         let token = '';
         for (let j = 0; j < line.length; j++) {
           const char = line[j];
-          if (char === '"' || char === "'") {
-            inQuote = !inQuote;
+          if (char === '"') {
+            if (inQuote && line[j + 1] === '"') {
+              token += '"';
+              j++;
+            } else {
+              inQuote = !inQuote;
+            }
           } else if (char === delimiter && !inQuote) {
-            cols.push(token.trim().replace(/^["']|["']$/g, ''));
+            cols.push(token.trim());
             token = '';
           } else {
             token += char;
           }
         }
-        cols.push(token.trim().replace(/^["']|["']$/g, ''));
+        cols.push(token.trim());
         parsedRows.push(cols);
       }
 
@@ -589,6 +593,8 @@ export default function AdminBulkProducts({
       p.unit.toLowerCase().includes(term)
     );
   });
+
+  if (isOpen === false) return null;
 
   return (
     <div

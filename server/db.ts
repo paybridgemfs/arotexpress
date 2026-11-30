@@ -4,8 +4,8 @@ import bcrypt from 'bcryptjs';
 // Secure Supabase Session Pooler Configuration (Environment Variables Only)
 const pool = new Pool({
   host: process.env.PGHOST,
-  port: process.env.PGPORT ? parseInt(process.env.PGPORT, 10) : 5432,
-  database: process.env.PGDATABASE || 'postgres',
+  port: process.env.PGPORT ? parseInt(process.env.PGPORT, 10) : undefined,
+  database: process.env.PGDATABASE,
   user: process.env.PGUSER,
   password: process.env.PGPASSWORD,
   ssl: { rejectUnauthorized: false }
@@ -161,6 +161,8 @@ export interface PackageProduct {
   final_price: number;
   slot_number: number;
   is_active: boolean;
+  image?: string;
+  image_delete_url?: string;
   created_at?: string;
 }
 
@@ -193,283 +195,30 @@ export interface PackageOrder {
   created_at?: string;
 }
 
-export const defaultFooterSettings = {
-  top_trust_strip: {
-    enabled: true,
-    items: [
-      {
-        id: 'fast_delivery',
-        icon: 'Truck',
-        title: 'দ্রুততম হোম ডেলিভারি',
-        subtitle: 'নির্ধারিত সময়ে আপনার দোরগোড়ায় ফ্রেশ ডেলিভারি',
-        enabled: true
-      },
-      {
-        id: 'fresh_quality',
-        icon: 'ShieldCheck',
-        title: '১০০% তাজা ও খাঁটি পণ্য',
-        subtitle: 'সরাসরি বিশ্বস্ত আড়ৎ ও কৃষক থেকে সংগৃহীত',
-        enabled: true
-      },
-      {
-        id: 'cod_payment',
-        icon: 'Wallet',
-        title: 'ক্যাশ অন ডেলিভারি',
-        subtitle: 'পণ্য হাতে পেয়ে নিশ্চিন্তে মূল্য পরিশোধ করুন',
-        enabled: true
-      },
-      {
-        id: 'easy_return',
-        icon: 'RotateCcw',
-        title: 'সহজ রিটার্ন ও রিপ্লেসমেন্ট',
-        subtitle: 'পণ্য অপছন্দ বা নষ্ট হলে তাৎক্ষণিক সমাধান',
-        enabled: true
-      }
-    ]
-  },
-  brand_section: {
-    enabled: true,
-    title: 'আড়ৎ এক্সপ্রেস',
-    subtitle: 'Arot Express — আপনার আড়ৎ, এক ক্লিকে।',
-    description: 'নিত্যপ্রয়োজনীয় তাজা মুদি বাজার সরাসরি আড়তের মূল্যে আপনার ঘরে পৌঁছে দিতে আমরা প্রতিশ্রুতিবদ্ধ। সেরা মান ও সেরা সেবাই আমাদের মূল লক্ষ্য।',
-    helpline: '০১৭১২-৩৪৫৬৭৮',
-    helpline_label: 'হটলাইন ও অর্ডার সহায়তা (সকাল ৮টা - রাত ১০টা)',
-    email: 'support@arotexpress.com',
-    address: 'বাড়ি #১২, রোড #০৪, ধানমন্ডি, ঢাকা-১২০৫, বাংলাদেশ',
-    working_hours: 'সকাল ৮:০০ - রাত ১০:০০ (প্রতিদিন)',
-    show_socials: true
-  },
-  quick_links: {
-    enabled: true,
-    title: 'গ্রাহক সেবা ও লিংক',
-    links: [
-      { id: 'track_order', label: 'অর্ডার ট্র্যাক করুন', action: 'track_order', url: '', enabled: true },
-      { id: 'return_policy', label: 'রিটার্ন ও রিফান্ড পলিসি', action: 'policy_return', url: '', enabled: true },
-      { id: 'delivery_info', label: 'ডেলিভারি চার্জ ও এরিয়া', action: 'policy_delivery', url: '', enabled: true },
-      { id: 'faq', label: 'সাধারণ জিজ্ঞাসা (FAQ)', action: 'policy_faq', url: '', enabled: true },
-      { id: 'terms', label: 'শর্তাবলী ও নিয়মাবলী', action: 'policy_terms', url: '', enabled: true },
-      { id: 'privacy', label: 'প্রাইভেসি পলিসি', action: 'policy_privacy', url: '', enabled: true },
-      { id: 'about_us', label: 'আমাদের সম্পর্কে', action: 'policy_about', url: '', enabled: true }
-    ]
-  },
-  category_links: {
-    enabled: true,
-    title: 'জনপ্রিয় ক্যাটাগরি',
-    auto_categories: true,
-    custom_links: [
-      { id: 'staples', label: 'চাল, ডাল ও ভোজ্য তেল', target: 'staples', enabled: true },
-      { id: 'fresh', label: 'তাজা বাজার ও শাকসবজি', target: 'fresh', enabled: true },
-      { id: 'spices', label: 'খাঁটি মসলা ও উপাদান', target: 'spices', enabled: true },
-      { id: 'breakfast', label: 'দুগ্ধ ও নাস্তা সামগ্রী', target: 'breakfast', enabled: true },
-      { id: 'package_box', label: 'মাসিক বাজার প্যাকেজ বক্স', target: 'package_box', enabled: true }
-    ]
-  },
-  newsletter_section: {
-    enabled: true,
-    title: 'অফার অ্যালার্ট ও ডিসকাউন্ট',
-    subtitle: 'আপনার ইমেইল অ্যাড্রেস দিয়ে সাপ্তাহিক সেরা অফার এবং স্পেশাল ডিসকাউন্টের নোটিফিকেশন পান।',
-    placeholder: 'আপনার ইমেইল অ্যাড্রেস লিখুন...',
-    button_text: 'যুক্ত হোন',
-    success_msg: 'ধন্যবাদ! আপনি সফলভাবে আমাদের স্পেশাল অফার আপডেটে যুক্ত হয়েছেন।'
-  },
-  payment_badges: {
-    enabled: true,
-    title: '১০০% নিরাপদ ও সুরক্ষিত পেমেন্ট পার্টনার',
-    items: [
-      { id: 'bkash', name: 'বিকাশ (bKash)', icon_code: 'bkash', enabled: true, color: '#E2136E', bg: '#FDF2F7' },
-      { id: 'nagad', name: 'নগদ (Nagad)', icon_code: 'nagad', enabled: true, color: '#F7941D', bg: '#FEF8F2' },
-      { id: 'rocket', name: 'রকেট (Rocket)', icon_code: 'rocket', enabled: true, color: '#8C3494', bg: '#F9F2FB' },
-      { id: 'upay', name: 'উপায় (Upay)', icon_code: 'upay', enabled: true, color: '#005CA9', bg: '#F0F7FD' },
-      { id: 'cod', name: 'ক্যাশ অন ডেলিভারি (COD)', icon_code: 'cod', enabled: true, color: '#006C4C', bg: '#F0F9F5' },
-      { id: 'ssl', name: 'SSL 256-bit Secure', icon_code: 'ssl', enabled: true, color: '#1B365D', bg: '#F0F4F8' }
-    ]
-  },
-  copyright_bar: {
-    enabled: true,
-    copyright_text: '© ২০২৬ আড়ৎ এক্সপ্রেস — সর্বস্বত্ব সংরক্ষিত।',
-    sub_text: 'উন্নত প্রযুক্তিতে তৈরি বাংলাদেশের বিশ্বস্ত অনলাইন গ্রোসারি প্ল্যাটফর্ম।',
-    show_secure_badge: true
-  }
-};
+export const defaultFooterSettings: Record<string, any> = {};
 
-// Clean Default State Structure (Data is loaded dynamically from PostgreSQL)
+// Clean Empty State Structure (All data comes strictly from PostgreSQL and env)
 export const initialData = {
   settings: {
-    site_name: 'আড়ৎ এক্সপ্রেস',
-    site_tagline: 'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার',
-    site_address: 'ঢাকা, বাংলাদেশ',
-    site_helpline: '০১৭১২-৩৪৫৬৭৮',
-    header_title: 'মুদি বাজারের পুরো লিস্ট, এক জায়গায়।',
-    header_subtitle: 'চাল-ডাল থেকে মাছ-মসলা — আড়তের মতো দরে, ঘরে বসে অর্ডার করুন। ব্র্যান্ড বেছে নিন, কার্টে যোগ করুন, ডেলিভারি নিশ্চিত করুন।',
-    footer_text: '© 2026 Arot Express — আপনার আড়ৎ, এক ক্লিকে।',
-    footer_address: 'ঢাকা, বাংলাদেশ',
-    default_delivery_fee: 60,
-    payment_verify_enabled: true,
-    payment_verify_api_url: 'https://online-3gfd.onrender.com/api/verify-payment',
-    payment_verify_api_key: 'pay_live_cff299bf5ce51e06170fa843b135246ca702',
-    banner_url: '',
-    favicon_image_url: '',
-    logo_type: 'text',
-    logo_image_url: '',
-    logo_text_bn: 'আড়ৎ এক্সপ্রেস',
-    logo_text_en: 'Arot Express',
-    package_min_items: 1,
-    is_maintenance_mode: false,
-    maintenance_title: 'আড়ৎ এক্সপ্রেস সাময়িকভাবে রক্ষণাবেক্ষণে রয়েছে',
-    maintenance_message: 'আমাদের ওয়েবসাইটটি আরও উন্নত করতে এবং প্রয়োজনীয় রক্ষণাবেক্ষণের জন্য সাময়িকভাবে সাধারণ ভিজিটরদের জন্য বন্ধ রাখা হয়েছে। শীঘ্রই আমরা আবার তাজা পণ্য নিয়ে লাইভ হব।',
-    maintenance_estimated_time: 'শীঘ্রই ফিরছি'
-  },
+    payment_verify_api_url: process.env.PAYMENT_VERIFY_API_URL || '',
+    payment_verify_api_key: process.env.PAYMENT_VERIFY_API_KEY || ''
+  } as Record<string, any>,
   admin_sessions: [] as AdminSession[],
   product_reviews: [] as any[],
-  footer_settings: defaultFooterSettings,
+  footer_settings: {} as Record<string, any>,
   newsletter_subscribers: [] as any[],
-  delivery_areas: [
-    { id: 1, name: 'ধানমন্ডি ও মিরপুর', charge: 60, is_active: true },
-    { id: 2, name: 'গুলশান, বনানী ও উত্তরা', charge: 70, is_active: true },
-    { id: 3, name: 'সমগ্র ঢাকা সিটি', charge: 80, is_active: true }
-  ] as DeliveryArea[],
-  delivery_riders: [
-    { id: 1, name: 'করিম আহমেদ', phone: '01711223344', vehicle: 'মোটরসাইকেল', area: 'ধানমন্ডি, মিরপুর ও মোহাম্মদপুর', address: 'মিরপুর-১০, ঢাকা', is_active: true },
-    { id: 2, name: 'রফিকুল ইসলাম', phone: '01811223344', vehicle: 'সাইকেল', area: 'গুলশান, বনানী ও বাড্ডা', address: 'বাড্ডা, ঢাকা', is_active: true }
-  ] as DeliveryRider[],
+  delivery_areas: [] as DeliveryArea[],
+  delivery_riders: [] as DeliveryRider[],
   expenses: [] as Expense[],
-  groups: [
-    { key: 'staples', en: 'Pantry Staples', bn: 'নিত্যপ্রয়োজনীয়', is_active: true, sort_order: 1, icon: '' },
-    { key: 'fresh', en: 'Fresh Market', bn: 'তাজা বাজার', is_active: true, sort_order: 2, icon: '' },
-    { key: 'spices', en: 'Spices', bn: 'মসলা', is_active: true, sort_order: 3, icon: '' },
-    { key: 'breakfast', en: 'Dairy & Breakfast', bn: 'দুগ্ধ ও নাস্তা', is_active: true, sort_order: 4, icon: '' },
-    { key: 'drinks', en: 'Snacks & Drinks', bn: 'নাস্তা ও পানীয়', is_active: true, sort_order: 5, icon: '' },
-    { key: 'household', en: 'Household', bn: 'গৃহস্থালি', is_active: true, sort_order: 6, icon: '' }
-  ] as DBGroup[],
-  categories: [
-    {
-      id: 1,
-      group: 'staples',
-      en: 'Rice',
-      bn: 'চাল',
-      icon: '🌾',
-      brands: [
-        { id: 101, name: 'মিনিকেট চাল (প্রিমিয়াম)', unit: 'প্রতি কেজি', price: 72, stock: 100 },
-        { id: 102, name: 'নাজিরশাইল চাল', unit: 'প্রতি কেজি', price: 80, stock: 80 },
-        { id: 103, name: 'চিনিগুঁড়া সুগন্ধি চাল', unit: 'প্রতি কেজি', price: 140, stock: 50 },
-        { id: 104, name: 'বাসমতি চাল', unit: 'প্রতি কেজি', price: 310, stock: 40 }
-      ]
-    },
-    {
-      id: 2,
-      group: 'staples',
-      en: 'Lentils',
-      bn: 'ডাল',
-      icon: '🥣',
-      brands: [
-        { id: 105, name: 'মুগ ডাল (বাছাইকৃত)', unit: 'প্রতি কেজি', price: 135, stock: 75 },
-        { id: 106, name: 'দেশি মসুর ডাল', unit: 'প্রতি কেজি', price: 130, stock: 90 },
-        { id: 107, name: 'খেসারি ডাল', unit: 'প্রতি কেজি', price: 85, stock: 60 }
-      ]
-    },
-    {
-      id: 3,
-      group: 'staples',
-      en: 'Cooking Oil',
-      bn: 'ভোজ্য তেল',
-      icon: '🛢️',
-      brands: [
-        { id: 108, name: 'ফ্রেশ সয়াবিন তেল', unit: '৫ লিটার বোতল', price: 890, stock: 35 },
-        { id: 109, name: 'তীর সয়াবিন তেল', unit: '১ লিটার', price: 190, stock: 80 },
-        { id: 110, name: 'সুরেশ খাঁটি সরিষার তেল', unit: '১ লিটার', price: 260, stock: 50 }
-      ]
-    },
-    {
-      id: 4,
-      group: 'staples',
-      en: 'Flour & Atta',
-      bn: 'আটা ও ময়দা',
-      icon: '🌾',
-      brands: [
-        { id: 111, name: 'তীর প্যাকেজড আটা', unit: '২ কেজি ব্যাগ', price: 115, stock: 60 },
-        { id: 112, name: 'ফ্রেশ ময়দা', unit: '২ কেজি ব্যাগ', price: 135, stock: 50 }
-      ]
-    },
-    {
-      id: 5,
-      group: 'fresh',
-      en: 'Onion & Garlic',
-      bn: 'পেঁয়াজ ও রসুন',
-      icon: '🧅',
-      brands: [
-        { id: 113, name: 'দেশি সেরা পেঁয়াজ', unit: 'প্রতি কেজি', price: 55, stock: 120 },
-        { id: 114, name: 'ভারতীয় পেঁয়াজ', unit: 'প্রতি কেজি', price: 50, stock: 100 },
-        { id: 115, name: 'দেশি রসুন', unit: 'প্রতি কেজি', price: 180, stock: 60 },
-        { id: 116, name: 'আদা (চীন)', unit: 'প্রতি কেজি', price: 210, stock: 45 }
-      ]
-    },
-    {
-      id: 6,
-      group: 'fresh',
-      en: 'Potatoes',
-      bn: 'আলু',
-      icon: '🥔',
-      brands: [
-        { id: 117, name: 'বগুড়ার লাল গোল আলু', unit: 'প্রতি কেজি', price: 35, stock: 150 },
-        { id: 118, name: 'ডায়মন্ড সাদা আলু', unit: 'প্রতি কেজি', price: 30, stock: 120 }
-      ]
-    },
-    {
-      id: 7,
-      group: 'spices',
-      en: 'Spices & Masala',
-      bn: 'গুঁড়া মসলা ও গোটা মসলা',
-      icon: '🌶️',
-      brands: [
-        { id: 119, name: 'রাধুনী হলুদ গুঁড়া', unit: '২০০ গ্রাম', price: 85, stock: 80 },
-        { id: 120, name: 'রাধুনী মরিচ গুঁড়া', unit: '২০০ গ্রাম', price: 95, stock: 80 },
-        { id: 121, name: 'জিরা (প্রিমিয়াম)', unit: '১০০ গ্রাম', price: 90, stock: 50 }
-      ]
-    },
-    {
-      id: 8,
-      group: 'breakfast',
-      en: 'Dairy & Eggs',
-      bn: 'দুধ ও ডিম',
-      icon: '🥛',
-      brands: [
-        { id: 122, name: 'ফার্মের লাল ডিম', unit: '১ ডজন (১২টি)', price: 145, stock: 100 },
-        { id: 123, name: 'মিল্ক ভিটা তরল দুধ', unit: '১ লিটার', price: 90, stock: 40 },
-        { id: 124, name: 'ডানো গুঁড়া দুধ', unit: '৫০০ গ্রাম', price: 440, stock: 30 }
-      ]
-    }
-  ] as Category[],
-  paymentMethods: [
-    { id: 1, code: 'cod', name_bn: 'ক্যাশ অন ডেলিভারি', name_en: 'Cash on Delivery', number: '', instructions_bn: 'পণ্য হাতে পেয়ে মূল্য পরিশোধ করুন।', is_active: true },
-    { id: 2, code: 'bkash', name_bn: 'বিকাশ', name_en: 'bKash', number: '01711000000', instructions_bn: 'বিকাশ পার্সোনাল/মার্চেন্ট নম্বরে সেন্ড মানি করুন।', is_active: true },
-    { id: 3, code: 'nagad', name_bn: 'নগদ', name_en: 'Nagad', number: '01811000000', instructions_bn: 'নগদ নম্বরে সেন্ড মানি করুন।', is_active: true },
-    { id: 4, code: 'rocket', name_bn: 'রকেট', name_en: 'Rocket', number: '01911000000', instructions_bn: 'রকেট নম্বরে সেন্ড মানি করুন।', is_active: true }
-  ] as PaymentMethod[],
+  groups: [] as DBGroup[],
+  categories: [] as Category[],
+  paymentMethods: [] as PaymentMethod[],
   users: [] as DBUser[],
-  admins: [
-    {
-      id: 1,
-      name: 'সুপার অ্যাডমিন',
-      username: 'admin',
-      password_hash: bcrypt.hashSync('admin', 10),
-      created_at: new Date().toISOString()
-    }
-  ] as DBAdmin[],
+  admins: [] as DBAdmin[],
   orders: [] as any[],
   carts: {} as Record<string, any>,
   package_carts: {} as Record<string, any>,
-  package_products: [
-    { id: 1, slot_number: 1, product_id: 1, category_id: 1, category_name: 'চাল', product_name: 'মিনিকেট চাল (প্রিমিয়াম)', unit: 'প্রতি কেজি', regular_price: 100, cost_price: 90, discount_amount: 5, final_price: 95, is_active: true },
-    { id: 2, slot_number: 2, product_id: 2, category_id: 1, category_name: 'চাল', product_name: 'নাজিরশাইল চাল', unit: 'প্রতি কেজি', regular_price: 80, cost_price: 70, discount_amount: 4, final_price: 76, is_active: true },
-    { id: 3, slot_number: 3, product_id: 12, category_id: 4, category_name: 'তেল', product_name: 'ফ্রেশ সয়াবিন তেল', unit: '১ লিটার', regular_price: 189, cost_price: 175, discount_amount: 9, final_price: 180, is_active: true },
-    { id: 4, slot_number: 4, product_id: 13, category_id: 4, category_name: 'তেল', product_name: 'পুষ্টি সয়াবিন তেল', unit: '১ লিটার', regular_price: 185, cost_price: 170, discount_amount: 8, final_price: 177, is_active: true },
-    { id: 5, slot_number: 5, product_id: 17, category_id: 6, category_name: 'লবণ', product_name: 'এসিআই লবণ', unit: '১ কেজি প্যাকেট', regular_price: 38, cost_price: 32, discount_amount: 3, final_price: 35, is_active: true },
-    { id: 6, slot_number: 6, product_id: 11, category_id: 3, category_name: 'আটা / ময়দা', product_name: 'মুসকান ময়দা', unit: '১ কেজি প্যাকেট', regular_price: 65, cost_price: 58, discount_amount: 5, final_price: 60, is_active: true },
-    { id: 7, slot_number: 7, product_id: 23, category_id: 9, category_name: 'পেঁয়াজ', product_name: 'ইন্ডিয়ান পেঁয়াজ', unit: 'প্রতি কেজি', regular_price: 48, cost_price: 40, discount_amount: 4, final_price: 44, is_active: true },
-    { id: 8, slot_number: 8, product_id: 40, category_id: 16, category_name: 'গুঁড়ো মসলা', product_name: 'ধনিয়া গুঁড়ো', unit: '১০০গ্রাম', regular_price: 35, cost_price: 28, discount_amount: 3, final_price: 32, is_active: true },
-    { id: 9, slot_number: 9, product_id: 34, category_id: 15, category_name: 'মসলা', product_name: 'জিরা (প্রিমিয়াম)', unit: '১০০ গ্রাম', regular_price: 60, cost_price: 50, discount_amount: 5, final_price: 55, is_active: true },
-    { id: 10, slot_number: 10, product_id: 46, category_id: 18, category_name: 'নুডলস', product_name: 'ম্যাগি নুডলস', unit: 'প্যাকেট', regular_price: 25, cost_price: 20, discount_amount: 2, final_price: 23, is_active: true }
-  ] as PackageProduct[],
+  package_products: [] as PackageProduct[],
   package_orders: [] as any[]
 };
 
@@ -546,7 +295,6 @@ export class DBManager {
           );
 
           ALTER TABLE groups DROP COLUMN IF EXISTS icon;
-          ALTER TABLE groups DROP COLUMN IF EXISTS image_delete_url;
 
           CREATE TABLE IF NOT EXISTS categories (
             id SERIAL PRIMARY KEY,
@@ -566,7 +314,7 @@ export class DBManager {
             cost_price NUMERIC(10, 2) DEFAULT 0,
             image_url TEXT,
             image_delete_url TEXT,
-            stock INT DEFAULT 100,
+            stock INT DEFAULT 0,
             force_stock_out BOOLEAN DEFAULT FALSE
           );
 
@@ -632,7 +380,7 @@ export class DBManager {
           CREATE TABLE IF NOT EXISTS delivery_areas (
             id SERIAL PRIMARY KEY,
             name VARCHAR(150) NOT NULL,
-            charge NUMERIC(10, 2) DEFAULT 60,
+            charge NUMERIC(10, 2) DEFAULT 0,
             is_active BOOLEAN DEFAULT TRUE,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           );
@@ -642,8 +390,8 @@ export class DBManager {
             name VARCHAR(150) NOT NULL,
             phone VARCHAR(50) NOT NULL,
             password_hash TEXT,
-            vehicle VARCHAR(50) DEFAULT 'মোটরসাইকেল',
-            area VARCHAR(100) DEFAULT 'ঢাকা',
+            vehicle VARCHAR(50) DEFAULT '',
+            area VARCHAR(100) DEFAULT '',
             address TEXT,
             is_active BOOLEAN DEFAULT TRUE,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -724,11 +472,11 @@ export class DBManager {
             admin_id INT REFERENCES admins(id) ON DELETE CASCADE,
             session_token VARCHAR(255) UNIQUE NOT NULL,
             device_name VARCHAR(255) NOT NULL,
-            device_type VARCHAR(50) DEFAULT 'desktop',
+            device_type VARCHAR(50) DEFAULT '',
             browser VARCHAR(100) NOT NULL,
             os VARCHAR(100) NOT NULL,
             ip_address VARCHAR(100) NOT NULL,
-            location VARCHAR(100) DEFAULT 'Dhaka, Bangladesh',
+            location VARCHAR(100) DEFAULT '',
             last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           );
@@ -747,7 +495,7 @@ export class DBManager {
         // Migration & Robust Alterations
         try {
           await client.query(`
-            ALTER TABLE product_brands ADD COLUMN IF NOT EXISTS stock INT DEFAULT 100;
+            ALTER TABLE product_brands ADD COLUMN IF NOT EXISTS stock INT DEFAULT 0;
             ALTER TABLE product_brands ADD COLUMN IF NOT EXISTS force_stock_out BOOLEAN DEFAULT FALSE;
             ALTER TABLE product_brands ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2) DEFAULT 0;
             ALTER TABLE product_brands ADD COLUMN IF NOT EXISTS image_delete_url TEXT;
@@ -769,7 +517,7 @@ export class DBManager {
             ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT DEFAULT '';
             ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_delete_url TEXT DEFAULT '';
           `);
-        } catch (alterErr) {
+        } catch (alterErr: any) {
           console.warn('Notice during schema migration:', alterErr.message);
         }
 
@@ -786,17 +534,7 @@ export class DBManager {
           CREATE INDEX IF NOT EXISTS idx_product_reviews_prod ON product_reviews(product_id, category_id);
         `);
 
-      // Ensure default super admin exists in admins table only if no admin exists
-      const adminCountRes = await client.query(`SELECT COUNT(*) as count FROM admins`);
-      if (parseInt(adminCountRes.rows[0].count, 10) === 0) {
-        const defaultAdminHash = bcrypt.hashSync('admin', 10);
-        await client.query(
-          `INSERT INTO admins (name, username, password_hash) VALUES ($1, $2, $3)`,
-          ['সুপার অ্যাডমিন', 'admin', defaultAdminHash]
-        );
-      }
-
-      // Fetch all existing data from PostgreSQL sequentially to avoid overlapping queries on a single client
+      // Fetch all existing data from PostgreSQL strictly without seeding or fallback defaults
       const catRes = await client.query(`SELECT * FROM categories ORDER BY id ASC`);
       const brandRes = await client.query(`SELECT * FROM product_brands ORDER BY id ASC`);
       const payRes = await client.query(`SELECT * FROM payment_methods ORDER BY id ASC`);
@@ -812,491 +550,271 @@ export class DBManager {
       const ridersRes = await client.query(`SELECT * FROM delivery_riders ORDER BY id ASC`);
       const expensesRes = await client.query(`SELECT * FROM expenses ORDER BY expense_date DESC, id DESC`);
 
-      // Hydrate groups if available
-      if (groupRes.rows.length > 0) {
-        DBManager.data.groups = groupRes.rows.map((g) => ({
-          id: g.id,
-          key: g.key,
-          en: g.en,
-          bn: g.bn,
-          is_active: g.is_active !== undefined ? g.is_active : true,
-          sort_order: g.sort_order || 0
-        }));
-      } else {
-        // Seed default groups
-        for (let i = 0; i < DBManager.data.groups.length; i++) {
-          const g = DBManager.data.groups[i];
-          await client.query(
-            `INSERT INTO groups (key, en, bn, is_active, sort_order) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (key) DO NOTHING`,
-            [g.key, g.en, g.bn, g.is_active !== false, g.sort_order || (i + 1)]
-          );
+      // Hydrate groups strictly from PostgreSQL
+      DBManager.data.groups = groupRes.rows.map((g) => ({
+        id: g.id,
+        key: g.key,
+        en: g.en,
+        bn: g.bn,
+        is_active: g.is_active !== undefined ? g.is_active : true,
+        sort_order: g.sort_order || 0
+      }));
+
+      // Hydrate categories & brands strictly from PostgreSQL
+      const brandMap: Record<number, any[]> = {};
+      for (const b of brandRes.rows) {
+        if (!brandMap[b.category_id]) brandMap[b.category_id] = [];
+        brandMap[b.category_id].push({
+          id: b.id,
+          name: b.name,
+          unit: b.unit || '',
+          price: parseFloat(b.price) || 0,
+          cost_price: parseFloat(b.cost_price) || 0,
+          image: b.image_url || '',
+          image_delete_url: b.image_delete_url || '',
+          stock: b.stock !== undefined && b.stock !== null ? parseInt(b.stock) : 0,
+          force_stock_out: Boolean(b.force_stock_out)
+        });
+      }
+
+      DBManager.data.categories = catRes.rows.map((c) => ({
+        id: c.id,
+        group: c.group_key,
+        en: c.en_name,
+        bn: c.bn_name,
+        icon: c.icon || '',
+        image_delete_url: c.image_delete_url || '',
+        brands: brandMap[c.id] || []
+      }));
+
+      // Hydrate delivery areas strictly from PostgreSQL
+      DBManager.data.delivery_areas = areaRes.rows.map((a) => ({
+        id: a.id,
+        name: a.name,
+        charge: parseFloat(a.charge) || 0,
+        is_active: a.is_active
+      }));
+
+      // Hydrate payment methods strictly from PostgreSQL
+      DBManager.data.paymentMethods = payRes.rows.map((p) => ({
+        id: p.id,
+        code: p.code,
+        name_bn: p.name_bn,
+        number: p.number || '',
+        instructions: p.instructions || '',
+        instructions_bn: p.instructions || '',
+        is_active: p.is_active !== undefined ? p.is_active : true,
+        logo_url: p.logo_url || p.logo || '',
+        logo_delete_url: p.logo_delete_url || ''
+      }));
+
+      // Hydrate site settings strictly from PostgreSQL + env
+      const loadedSettings: Record<string, any> = {};
+      for (const row of setRes.rows) {
+        try {
+          loadedSettings[row.key] = JSON.parse(row.value);
+        } catch {
+          loadedSettings[row.key] = row.value;
         }
-        console.log(`🌱 Seeded ${DBManager.data.groups.length} default groups to PostgreSQL.`);
       }
+      if (!loadedSettings.payment_verify_api_url && process.env.PAYMENT_VERIFY_API_URL) {
+        loadedSettings.payment_verify_api_url = process.env.PAYMENT_VERIFY_API_URL;
+      }
+      if (!loadedSettings.payment_verify_api_key && process.env.PAYMENT_VERIFY_API_KEY) {
+        loadedSettings.payment_verify_api_key = process.env.PAYMENT_VERIFY_API_KEY;
+      }
+      DBManager.data.settings = loadedSettings;
 
-      // Hydrate categories & brands if available in PostgreSQL
-      if (catRes.rows.length > 0) {
-        const brandMap: Record<number, any[]> = {};
-        for (const b of brandRes.rows) {
-          if (!brandMap[b.category_id]) brandMap[b.category_id] = [];
-          brandMap[b.category_id].push({
-            id: b.id,
-            name: b.name,
-            unit: b.unit,
-            price: parseFloat(b.price) || 0,
-            cost_price: parseFloat(b.cost_price) || 0,
-            image: b.image_url || '',
-            image_delete_url: b.image_delete_url || '',
-            stock: b.stock !== undefined && b.stock !== null ? parseInt(b.stock) : 100,
-            force_stock_out: b.force_stock_out || false
-          });
+      // Hydrate footer settings strictly from PostgreSQL
+      const loadedFooterSettings: Record<string, any> = {};
+      for (const row of footerSetRes.rows) {
+        try {
+          loadedFooterSettings[row.key] = JSON.parse(row.value);
+        } catch {
+          loadedFooterSettings[row.key] = row.value;
         }
-
-        DBManager.data.categories = catRes.rows.map((c) => ({
-          id: c.id,
-          group: c.group_key,
-          en: c.en_name,
-          bn: c.bn_name,
-          icon: c.icon,
-          image_delete_url: c.image_delete_url || '',
-          brands: brandMap[c.id] || []
-        }));
-      } else {
-        // Seed initial categories
-        const initialSeedCategories = [
-          {
-            id: 1,
-            group: 'staples',
-            en: 'Rice',
-            bn: 'চাল',
-            icon: '🌾',
-            brands: [
-              { name: 'মিনিকেট', unit: 'প্রতি কেজি', price: 72 },
-              { name: 'নাজিরশাইল', unit: 'প্রতি কেজি', price: 80 },
-              { name: 'বাসমতি চাল', unit: 'প্রতি কেজি', price: 310 }
-            ]
-          },
-          {
-            id: 2,
-            group: 'staples',
-            en: 'Lentils',
-            bn: 'ডাল',
-            icon: '🥣',
-            brands: [
-              { name: 'মুগ ডাল', unit: 'প্রতি কেজি', price: 135 },
-              { name: 'মসুর ডাল (দেশি)', unit: 'প্রতি কেজি', price: 130 },
-              { name: 'খেসারি ডাল', unit: 'প্রতি কেজি', price: 85 }
-            ]
-          },
-          {
-            id: 5,
-            group: 'staples',
-            en: 'Cooking Oil',
-            bn: 'ভোজ্য তেল',
-            icon: '🛢️',
-            brands: [
-              { name: 'ফ্রেশ সয়াবিন তেল', unit: '৫ লিটার বোতল', price: 890 },
-              { name: 'তীর সয়াবিন তেল', unit: '১ লিটার', price: 190 },
-              { name: 'সুরেশ সরিষার তেল', unit: '১ লিটার', price: 260 }
-            ]
-          },
-          {
-            id: 7,
-            group: 'fresh',
-            en: 'Onion & Garlic',
-            bn: 'পেঁয়াজ ও রসুন',
-            icon: '🧅',
-            brands: [
-              { name: 'দেশি পেঁয়াজ', unit: 'প্রতি কেজি', price: 55 },
-              { name: 'ভারতীয় পেঁয়াজ', unit: 'প্রতি কেজি', price: 50 },
-              { name: 'দেশি রসুন', unit: 'প্রতি কেজি', price: 180 }
-            ]
-          }
-        ];
-
-        DBManager.data.categories = initialSeedCategories;
-
-        // Persist to Postgres
-        for (const cat of initialSeedCategories) {
-          await client.query(
-            `INSERT INTO categories (id, group_key, en_name, bn_name, icon) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
-            [cat.id, cat.group, cat.en, cat.bn, cat.icon]
-          );
-          for (const brand of cat.brands) {
-            await client.query(
-              `INSERT INTO product_brands (category_id, name, unit, price) VALUES ($1, $2, $3, $4)`,
-              [cat.id, brand.name, brand.unit, brand.price]
-            );
-          }
-        }
-        console.log(`🌱 Seeded ${initialSeedCategories.length} default categories.`);
       }
-
-      // Hydrate delivery areas
-      if (areaRes.rows.length > 0) {
-        DBManager.data.delivery_areas = areaRes.rows.map((a) => ({
-          id: a.id,
-          name: a.name,
-          charge: parseFloat(a.charge) || 0,
-          is_active: a.is_active
-        }));
-      }
-
-      // Hydrate payment methods
-      if (payRes.rows.length > 0) {
-        DBManager.data.paymentMethods = payRes.rows.map((p) => ({
-          id: p.id,
-          code: p.code,
-          name_bn: p.name_bn,
-          number: p.number || '',
-          instructions: p.instructions || '',
-          instructions_bn: p.instructions || '',
-          is_active: p.is_active !== undefined ? p.is_active : true,
-          logo_url: p.logo_url || p.logo || '',
-          logo_delete_url: p.logo_delete_url || ''
-        }));
-      } else {
-        const defaultPaymentMethods = [
-          { code: 'cod', name_bn: 'ক্যাশ অন ডেলিভারি', number: '', instructions: 'পণ্য হাতে পেয়ে মূল্য পরিশোধ করুন।', is_active: true },
-          { code: 'bkash', name_bn: 'বিকাশ', number: '01711000000', instructions: 'বিকাশ পার্সোনাল/মার্চেন্ট নম্বরে সেন্ড মানি করুন এবং ট্রানজেকশন আইডি দিন।', is_active: true },
-          { code: 'nagad', name_bn: 'নগদ', number: '01811000000', instructions: 'নগদ নম্বরে সেন্ড মানি করুন এবং ট্রানজেকশন আইডি দিন।', is_active: true },
-          { code: 'rocket', name_bn: 'রকেট', number: '01911000000', instructions: 'রকেট নম্বরে সেন্ড মানি করুন এবং ট্রানজেকশন আইডি দিন।', is_active: true }
-        ];
-        for (const pm of defaultPaymentMethods) {
-          await client.query(
-            `INSERT INTO payment_methods (code, name_bn, number, instructions, is_active) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (code) DO NOTHING`,
-            [pm.code, pm.name_bn, pm.number, pm.instructions, pm.is_active]
-          );
-        }
-        const recheckPay = await client.query(`SELECT * FROM payment_methods ORDER BY id ASC`);
-        DBManager.data.paymentMethods = recheckPay.rows.map((p) => ({
-          id: p.id,
-          code: p.code,
-          name_bn: p.name_bn,
-          number: p.number || '',
-          instructions: p.instructions || '',
-          instructions_bn: p.instructions || '',
-          is_active: p.is_active !== undefined ? p.is_active : true,
-          logo_url: p.logo_url || p.logo || '',
-          logo_delete_url: p.logo_delete_url || ''
-        }));
-        console.log(`🌱 Seeded ${DBManager.data.paymentMethods.length} default payment methods to PostgreSQL.`);
-      }
-
-      // Hydrate site settings
-      if (setRes.rows.length > 0) {
-        const loadedSettings: any = {};
-        for (const row of setRes.rows) {
-          try {
-            loadedSettings[row.key] = JSON.parse(row.value);
-          } catch {
-            loadedSettings[row.key] = row.value;
-          }
-        }
-        DBManager.data.settings = { ...DBManager.data.settings, ...loadedSettings };
-        console.log(`⚙️ Loaded site settings from PostgreSQL.`);
-      }
-
-      // Ensure payment verification credentials exist in site_settings in PostgreSQL
-      if (!DBManager.data.settings.payment_verify_api_url) {
-        DBManager.data.settings.payment_verify_api_url = 'https://online-3gfd.onrender.com/api/verify-payment';
-        await client.query(
-          `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-          ['payment_verify_api_url', JSON.stringify('https://online-3gfd.onrender.com/api/verify-payment')]
-        );
-      }
-      if (!DBManager.data.settings.payment_verify_api_key) {
-        DBManager.data.settings.payment_verify_api_key = 'pay_live_cff299bf5ce51e06170fa843b135246ca702';
-        await client.query(
-          `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-          ['payment_verify_api_key', JSON.stringify('pay_live_cff299bf5ce51e06170fa843b135246ca702')]
-        );
-      }
-      if (DBManager.data.settings.payment_verify_enabled === undefined || DBManager.data.settings.payment_verify_enabled === null) {
-        DBManager.data.settings.payment_verify_enabled = true;
-        await client.query(
-          `INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-          ['payment_verify_enabled', JSON.stringify(true)]
-        );
-      }
-
-      // Hydrate footer settings
-      if (footerSetRes.rows.length > 0) {
-        const loadedFooterSettings: any = {};
-        for (const row of footerSetRes.rows) {
-          try {
-            loadedFooterSettings[row.key] = JSON.parse(row.value);
-          } catch {
-            loadedFooterSettings[row.key] = row.value;
-          }
-        }
-        DBManager.data.footer_settings = { ...defaultFooterSettings, ...loadedFooterSettings };
-        console.log(`⚙️ Loaded footer settings from PostgreSQL.`);
-      } else {
-        // Seed default footer settings
-        for (const [key, val] of Object.entries(defaultFooterSettings)) {
-          await client.query(
-            `INSERT INTO footer_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING`,
-            [key, JSON.stringify(val)]
-          );
-        }
-        console.log(`🌱 Seeded default footer settings to PostgreSQL.`);
-      }
+      DBManager.data.footer_settings = loadedFooterSettings;
 
       // Hydrate newsletter subscribers
-      if (newsRes.rows.length > 0) {
-        DBManager.data.newsletter_subscribers = newsRes.rows.map((n: any) => ({
-          id: n.id,
-          contact: n.contact,
-          type: n.type || 'email',
-          created_at: n.created_at
-        }));
-      }
+      DBManager.data.newsletter_subscribers = newsRes.rows.map((n: any) => ({
+        id: n.id,
+        contact: n.contact,
+        type: n.type || '',
+        created_at: n.created_at
+      }));
 
       // Hydrate customers (users)
-      if (usersRes.rows.length > 0) {
-        DBManager.data.users = usersRes.rows.map((u) => ({
-          id: u.id,
-          name: u.name,
-          phone: u.phone,
-          password_hash: u.password_hash,
-          role: u.role || 'user',
-          avatar: u.avatar || '',
-          avatar_delete_url: u.avatar_delete_url || '',
-          created_at: u.created_at
-        }));
-      }
+      DBManager.data.users = usersRes.rows.map((u) => ({
+        id: u.id,
+        name: u.name,
+        phone: u.phone,
+        password_hash: u.password_hash,
+        role: u.role || 'user',
+        avatar: u.avatar || '',
+        avatar_delete_url: u.avatar_delete_url || '',
+        created_at: u.created_at
+      }));
 
-      // Hydrate dedicated admins
-      if (adminsRes.rows.length > 0) {
-        DBManager.data.admins = adminsRes.rows.map((a) => ({
-          id: a.id,
-          name: a.name,
-          username: a.username,
-          password_hash: a.password_hash,
-          created_at: a.created_at
-        }));
-      }
+      // Hydrate dedicated admins strictly from PostgreSQL
+      DBManager.data.admins = adminsRes.rows.map((a) => ({
+        id: a.id,
+        name: a.name,
+        username: a.username,
+        password_hash: a.password_hash,
+        created_at: a.created_at
+      }));
 
-      // Hydrate active admin sessions
-      if (adminSessionsRes && adminSessionsRes.rows.length > 0) {
-        DBManager.data.admin_sessions = adminSessionsRes.rows.map((s) => ({
-          id: s.id,
-          admin_id: s.admin_id,
-          session_token: s.session_token,
-          device_name: s.device_name || 'Unknown Device',
-          device_type: s.device_type || 'desktop',
-          browser: s.browser || 'Web Browser',
-          os: s.os || 'Unknown OS',
-          ip_address: s.ip_address || '127.0.0.1',
-          location: s.location || 'Dhaka, Bangladesh',
-          last_active: s.last_active,
-          created_at: s.created_at
-        }));
-      } else {
-        DBManager.data.admin_sessions = [];
-      }
+      // Hydrate active admin sessions strictly from PostgreSQL
+      DBManager.data.admin_sessions = (adminSessionsRes?.rows || []).map((s) => ({
+        id: s.id,
+        admin_id: s.admin_id,
+        session_token: s.session_token,
+        device_name: s.device_name || '',
+        device_type: s.device_type || '',
+        browser: s.browser || '',
+        os: s.os || '',
+        ip_address: s.ip_address || '',
+        location: s.location || '',
+        last_active: s.last_active,
+        created_at: s.created_at
+      }));
 
-      // Hydrate delivery riders
-      if (ridersRes.rows.length > 0) {
-        const defaultRiderPass = bcrypt.hashSync('123456', 10);
-        DBManager.data.delivery_riders = ridersRes.rows.map((r) => ({
-          id: r.id,
-          name: r.name,
-          phone: r.phone,
-          password_hash: r.password_hash || defaultRiderPass,
-          vehicle: r.vehicle || 'মোটরসাইকেল',
-          area: r.area || 'ঢাকা',
-          address: r.address || '',
-          is_active: r.is_active !== undefined ? r.is_active : true,
-          created_at: r.created_at
-        }));
-      } else {
-        // Seed default delivery riders
-        const defaultHash = bcrypt.hashSync('123456', 10);
-        const seedRiders = [
-          { name: 'করিম আহমেদ', phone: '01711223344', password_hash: defaultHash, vehicle: 'মোটরসাইকেল', area: 'ধানমন্ডি, মিরপুর ও মোহাম্মদপুর', address: 'মিরপুর-১০, ঢাকা', is_active: true },
-          { name: 'রফিকুল ইসলাম', phone: '01811223344', password_hash: defaultHash, vehicle: 'সাইকেল', area: 'গুলশান, বনানী ও বাড্ডা', address: 'বাড্ডা, ঢাকা', is_active: true },
-          { name: 'তানভীর হাসান', phone: '01911223344', password_hash: defaultHash, vehicle: 'ভ্যান', area: 'উত্তরা ও টঙ্গী', address: 'উত্তরা সেক্টর ৭, ঢাকা', is_active: true }
-        ];
-        for (const sr of seedRiders) {
-          const ins = await client.query(
-            `INSERT INTO delivery_riders (name, phone, password_hash, vehicle, area, address, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-            [sr.name, sr.phone, sr.password_hash, sr.vehicle, sr.area, sr.address, sr.is_active]
-          );
-          if (ins.rows[0]) {
-            DBManager.data.delivery_riders.push(ins.rows[0]);
-          }
-        }
-        console.log(`🌱 Seeded ${DBManager.data.delivery_riders.length} default delivery riders.`);
-      }
+      // Hydrate delivery riders strictly from PostgreSQL
+      DBManager.data.delivery_riders = ridersRes.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        phone: r.phone,
+        password_hash: r.password_hash || '',
+        vehicle: r.vehicle || '',
+        area: r.area || '',
+        address: r.address || '',
+        is_active: r.is_active !== undefined ? r.is_active : true,
+        created_at: r.created_at
+      }));
 
-      // Hydrate expenses
-      if (expensesRes.rows.length > 0) {
-        DBManager.data.expenses = expensesRes.rows.map((e) => ({
-          id: e.id,
-          title: e.title,
-          category: e.category,
-          amount: parseFloat(e.amount) || 0,
-          expense_date: e.expense_date ? new Date(e.expense_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-          notes: e.notes || '',
-          created_at: e.created_at
-        }));
-      } else {
-        // Seed sample expenses
-        const todayStr = new Date().toISOString().split('T')[0];
-        const seedExpenses = [
-          { title: 'দোকান ও গোডাউন ভাড়া (চলতি মাস)', category: 'দোকান ভাড়া', amount: 15000, expense_date: todayStr, notes: 'মাসিক নির্ধারিত ভাড়া' },
-          { title: 'প্যাকেজিং ব্যাগ ও কার্টন ক্রয়', category: 'প্যাকেজিং সামগ্রী', amount: 2400, expense_date: todayStr, notes: '৫০০ পিস পরিবেশবান্ধব ব্যাগ' },
-          { title: 'রাইডার জ্বালানি ও যাতায়াত বিল', category: 'ডেলিভারি খরচ', amount: 850, expense_date: todayStr, notes: 'দৈনিক জ্বালানি বিল' }
-        ];
-        for (const se of seedExpenses) {
-          const ins = await client.query(
-            `INSERT INTO expenses (title, category, amount, expense_date, notes) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-            [se.title, se.category, se.amount, se.expense_date, se.notes]
-          );
-          if (ins.rows[0]) {
-            DBManager.data.expenses.push({
-              id: ins.rows[0].id,
-              title: ins.rows[0].title,
-              category: ins.rows[0].category,
-              amount: parseFloat(ins.rows[0].amount) || 0,
-              expense_date: ins.rows[0].expense_date ? new Date(ins.rows[0].expense_date).toISOString().split('T')[0] : todayStr,
-              notes: ins.rows[0].notes || '',
-              created_at: ins.rows[0].created_at
-            });
-          }
-        }
-        console.log(`🌱 Seeded ${DBManager.data.expenses.length} sample expenses.`);
-      }
+      // Hydrate expenses strictly from PostgreSQL
+      DBManager.data.expenses = expensesRes.rows.map((e) => ({
+        id: e.id,
+        title: e.title,
+        category: e.category,
+        amount: parseFloat(e.amount) || 0,
+        expense_date: e.expense_date ? new Date(e.expense_date).toISOString().split('T')[0] : '',
+        notes: e.notes || '',
+        created_at: e.created_at
+      }));
 
-      // Hydrate orders
-      if (ordersRes.rows.length > 0) {
-        DBManager.data.orders = ordersRes.rows.map((o) => ({
-          id: o.id,
-          order_code: o.order_code,
-          user_id: o.user_id,
-          customer_name: o.customer_name,
-          customer_phone: o.customer_phone,
-          delivery_address: o.delivery_address,
-          delivery_area: o.delivery_area,
-          payment_method: o.payment_method,
-          sender_number: o.sender_number,
-          trx_id: o.trx_id,
-          subtotal: parseFloat(o.subtotal) || 0,
-          delivery_fee: parseFloat(o.delivery_fee) || 0,
-          total_amount: parseFloat(o.total_amount) || 0,
-          items_json: typeof o.items_json === 'string' ? JSON.parse(o.items_json) : o.items_json,
-          status: o.status,
-          delivery_rider_id: o.delivery_rider_id || null,
-          delivery_rider_name: o.delivery_rider_name || null,
-          delivery_rider_phone: o.delivery_rider_phone || null,
-          delivery_rider_vehicle: o.delivery_rider_vehicle || null,
-          delivery_note: o.delivery_note || null,
-          payment_status: o.payment_status || (o.payment_method === 'ক্যাশ অন ডেলিভারি' ? 'unpaid' : 'pending'),
-          payment_verified_at: o.payment_verified_at || null,
-          payment_verified_data: typeof o.payment_verified_data === 'string' ? JSON.parse(o.payment_verified_data) : (o.payment_verified_data || null),
-          created_at: o.created_at
-        }));
-      }
+      // Hydrate orders strictly from PostgreSQL
+      DBManager.data.orders = ordersRes.rows.map((o) => ({
+        id: o.id,
+        order_code: o.order_code,
+        user_id: o.user_id,
+        customer_name: o.customer_name,
+        customer_phone: o.customer_phone,
+        delivery_address: o.delivery_address,
+        delivery_area: o.delivery_area,
+        payment_method: o.payment_method,
+        sender_number: o.sender_number || '',
+        trx_id: o.trx_id || '',
+        subtotal: parseFloat(o.subtotal) || 0,
+        delivery_fee: parseFloat(o.delivery_fee) || 0,
+        total_amount: parseFloat(o.total_amount) || 0,
+        items_json: typeof o.items_json === 'string' ? JSON.parse(o.items_json) : (o.items_json || []),
+        status: o.status || '',
+        delivery_rider_id: o.delivery_rider_id || null,
+        delivery_rider_name: o.delivery_rider_name || null,
+        delivery_rider_phone: o.delivery_rider_phone || null,
+        delivery_rider_vehicle: o.delivery_rider_vehicle || null,
+        delivery_note: o.delivery_note || null,
+        payment_status: o.payment_status || '',
+        payment_verified_at: o.payment_verified_at || null,
+        payment_verified_data: typeof o.payment_verified_data === 'string' ? JSON.parse(o.payment_verified_data) : (o.payment_verified_data || null),
+        delivered_at: o.delivered_at ? new Date(o.delivered_at).toISOString() : null,
+        created_at: o.created_at
+      }));
 
       // Hydrate user carts
+      DBManager.data.carts = {};
       try {
         const cartsRes = await client.query(`SELECT * FROM user_carts`);
-        if (cartsRes.rows.length > 0) {
-          if (!DBManager.data.carts) DBManager.data.carts = {};
-          for (const row of cartsRes.rows) {
-            DBManager.data.carts[String(row.user_id)] = typeof row.cart_json === 'string' ? JSON.parse(row.cart_json) : (row.cart_json || {});
-          }
+        for (const row of cartsRes.rows) {
+          DBManager.data.carts[String(row.user_id)] = typeof row.cart_json === 'string' ? JSON.parse(row.cart_json) : (row.cart_json || {});
         }
-      } catch (cartErr: any) {
-        // Table might not have records yet, continue safely
+      } catch {
+        // Table may not have records yet
       }
 
       // Hydrate user package carts
+      DBManager.data.package_carts = {};
       try {
         const pkgCartsRes = await client.query(`SELECT * FROM user_package_carts`);
-        if (pkgCartsRes.rows.length > 0) {
-          if (!DBManager.data.package_carts) DBManager.data.package_carts = {};
-          for (const row of pkgCartsRes.rows) {
-            DBManager.data.package_carts[String(row.user_id)] = typeof row.package_cart_json === 'string' ? JSON.parse(row.package_cart_json) : (row.package_cart_json || {});
-          }
+        for (const row of pkgCartsRes.rows) {
+          DBManager.data.package_carts[String(row.user_id)] = typeof row.package_cart_json === 'string' ? JSON.parse(row.package_cart_json) : (row.package_cart_json || {});
         }
-      } catch (pkgCartErr: any) {
-        // Table might not have records yet, continue safely
+      } catch {
+        // Table may not have records yet
       }
 
-      // Hydrate package products
+      // Hydrate package products strictly from PostgreSQL
       try {
         const pkgProdRes = await client.query(`SELECT * FROM package_products ORDER BY slot_number ASC, id ASC`);
-        if (pkgProdRes.rows.length > 0) {
-          DBManager.data.package_products = pkgProdRes.rows.map((r: any) => ({
-            id: r.id,
-            product_id: r.product_id ? parseInt(r.product_id) : undefined,
-            category_id: r.category_id ? parseInt(r.category_id) : undefined,
-            category_name: r.category_name || '',
-            product_name: r.product_name,
-            unit: r.unit,
-            regular_price: parseFloat(r.regular_price) || 0,
-            cost_price: parseFloat(r.cost_price) || 0,
-            discount_amount: parseFloat(r.discount_amount) || 0,
-            final_price: parseFloat(r.final_price) || 0,
-            slot_number: parseInt(r.slot_number) || 1,
-            is_active: r.is_active !== false,
-            created_at: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()
-          }));
-        } else {
-          // Seed default 10 package products into PostgreSQL
-          for (const item of DBManager.data.package_products) {
-            await client.query(
-              `INSERT INTO package_products (product_id, category_id, category_name, product_name, unit, regular_price, cost_price, discount_amount, final_price, slot_number, is_active) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-              [item.product_id || null, item.category_id || null, item.category_name || '', item.product_name, item.unit, item.regular_price, item.cost_price, item.discount_amount, item.final_price, item.slot_number, item.is_active !== false]
-            );
-          }
-          console.log(`🌱 Seeded ${DBManager.data.package_products.length} package products to PostgreSQL.`);
-        }
+        DBManager.data.package_products = pkgProdRes.rows.map((r: any) => ({
+          id: r.id,
+          product_id: r.product_id ? parseInt(r.product_id) : undefined,
+          category_id: r.category_id ? parseInt(r.category_id) : undefined,
+          category_name: r.category_name || '',
+          product_name: r.product_name,
+          unit: r.unit || '',
+          regular_price: parseFloat(r.regular_price) || 0,
+          cost_price: parseFloat(r.cost_price) || 0,
+          discount_amount: parseFloat(r.discount_amount) || 0,
+          final_price: parseFloat(r.final_price) || 0,
+          slot_number: parseInt(r.slot_number) || 0,
+          is_active: r.is_active !== false,
+          created_at: r.created_at ? new Date(r.created_at).toISOString() : ''
+        }));
       } catch (pkgErr: any) {
         console.warn('Notice package products hydration:', pkgErr.message);
+        DBManager.data.package_products = [];
       }
 
-      // Hydrate package orders
+      // Hydrate package orders strictly from PostgreSQL
       try {
         const pkgOrderRes = await client.query(`SELECT * FROM package_orders ORDER BY id DESC`);
-        if (pkgOrderRes.rows.length > 0) {
-          DBManager.data.package_orders = pkgOrderRes.rows.map((r: any) => ({
-            id: r.id,
-            order_code: r.order_code,
-            user_id: r.user_id ? parseInt(r.user_id) : null,
-            customer_name: r.customer_name,
-            customer_phone: r.customer_phone,
-            delivery_address: r.delivery_address,
-            delivery_area: r.delivery_area,
-            payment_method: r.payment_method,
-            sender_number: r.sender_number || '',
-            trx_id: r.trx_id || '',
-            subtotal: parseFloat(r.subtotal) || 0,
-            discount_total: parseFloat(r.discount_total) || 0,
-            delivery_fee: parseFloat(r.delivery_fee) || 0,
-            total_amount: parseFloat(r.total_amount) || 0,
-            items_json: typeof r.items_json === 'string' ? JSON.parse(r.items_json) : (r.items_json || []),
-            status: r.status,
-            delivery_rider_id: r.delivery_rider_id || null,
-            delivery_rider_name: r.delivery_rider_name || null,
-            delivery_rider_phone: r.delivery_rider_phone || null,
-            delivery_rider_vehicle: r.delivery_rider_vehicle || null,
-            delivery_note: r.delivery_note || null,
-            payment_status: r.payment_status || (r.payment_method === 'ক্যাশ অন ডেলিভারি' ? 'unpaid' : 'pending'),
-            payment_verified_at: r.payment_verified_at ? new Date(r.payment_verified_at).toISOString() : null,
-            payment_verified_data: typeof r.payment_verified_data === 'string' ? JSON.parse(r.payment_verified_data) : (r.payment_verified_data || null),
-            delivered_at: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
-            created_at: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()
-          }));
-        }
+        DBManager.data.package_orders = pkgOrderRes.rows.map((r: any) => ({
+          id: r.id,
+          order_code: r.order_code,
+          user_id: r.user_id ? parseInt(r.user_id) : null,
+          customer_name: r.customer_name,
+          customer_phone: r.customer_phone,
+          delivery_address: r.delivery_address,
+          delivery_area: r.delivery_area,
+          payment_method: r.payment_method,
+          sender_number: r.sender_number || '',
+          trx_id: r.trx_id || '',
+          subtotal: parseFloat(r.subtotal) || 0,
+          discount_total: parseFloat(r.discount_total) || 0,
+          delivery_fee: parseFloat(r.delivery_fee) || 0,
+          total_amount: parseFloat(r.total_amount) || 0,
+          items_json: typeof r.items_json === 'string' ? JSON.parse(r.items_json) : (r.items_json || []),
+          status: r.status || '',
+          delivery_rider_id: r.delivery_rider_id || null,
+          delivery_rider_name: r.delivery_rider_name || null,
+          delivery_rider_phone: r.delivery_rider_phone || null,
+          delivery_rider_vehicle: r.delivery_rider_vehicle || null,
+          delivery_note: r.delivery_note || null,
+          payment_status: r.payment_status || '',
+          payment_verified_at: r.payment_verified_at ? new Date(r.payment_verified_at).toISOString() : null,
+          payment_verified_data: typeof r.payment_verified_data === 'string' ? JSON.parse(r.payment_verified_data) : (r.payment_verified_data || null),
+          delivered_at: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
+          created_at: r.created_at ? new Date(r.created_at).toISOString() : ''
+        }));
       } catch (pkgOrderErr: any) {
         console.warn('Notice package orders hydration:', pkgOrderErr.message);
+        DBManager.data.package_orders = [];
       }
 
-      // Ensure PostgreSQL primary key sequences match the max IDs so auto-increment never generates duplicates or collides
+      // Ensure PostgreSQL primary key sequences match the max IDs
       try {
         await client.query(`SELECT setval('categories_id_seq', COALESCE((SELECT MAX(id) FROM categories), 1), true)`);
         await client.query(`SELECT setval('product_brands_id_seq', COALESCE((SELECT MAX(id) FROM product_brands), 1), true)`);
@@ -1315,7 +833,7 @@ export class DBManager {
       client.release();
       this.isInitialized = true;
     } catch (err: any) {
-      console.warn('⚠️ PostgreSQL direct connection not active yet, using active high-performance resilient storage:', err.message);
+      console.error('PostgreSQL connection failed:', err.message);
       isPgConnected = false;
     } finally {
       this.initPromise = null;
@@ -1327,11 +845,11 @@ export class DBManager {
 
   // Get Settings
   static getSettings() {
-    return this.data.settings;
+    return this.data.settings || {};
   }
 
-  static updateSettings(newSettings: Partial<typeof initialData.settings>) {
-    this.data.settings = { ...this.data.settings, ...newSettings };
+  static updateSettings(newSettings: Record<string, any>) {
+    this.data.settings = { ...(this.data.settings || {}), ...newSettings };
     if (isPgConnected) {
       for (const [key, val] of Object.entries(newSettings)) {
         pool.query(
@@ -1347,12 +865,12 @@ export class DBManager {
   // FOOTER SETTINGS & CUSTOMIZATION
   // ==========================================
   static getFooterSettings() {
-    return this.data.footer_settings || defaultFooterSettings;
+    return this.data.footer_settings || {};
   }
 
   static updateFooterSettings(newSettings: any) {
     this.data.footer_settings = {
-      ...(this.data.footer_settings || defaultFooterSettings),
+      ...(this.data.footer_settings || {}),
       ...newSettings
     };
     if (isPgConnected) {
@@ -1367,15 +885,9 @@ export class DBManager {
   }
 
   static resetFooterSettings() {
-    this.data.footer_settings = JSON.parse(JSON.stringify(defaultFooterSettings));
+    this.data.footer_settings = {};
     if (isPgConnected) {
       pool.query(`DELETE FROM footer_settings`).catch((e: any) => console.warn('PG error clearing footer_settings:', e.message));
-      for (const [key, val] of Object.entries(defaultFooterSettings)) {
-        pool.query(
-          `INSERT INTO footer_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-          [key, JSON.stringify(val)]
-        ).catch((e: any) => console.warn('PG error resetting footer_settings:', e.message));
-      }
     }
     return this.data.footer_settings;
   }
@@ -1387,7 +899,7 @@ export class DBManager {
     return this.data.newsletter_subscribers || [];
   }
 
-  static addNewsletterSubscriber(contact: string, type: string = 'email') {
+  static async addNewsletterSubscriber(contact: string, type: string = 'email') {
     if (!contact || typeof contact !== 'string') {
       return { error: 'দয়া করে আপনার সঠিক ইমেইল অ্যাড্রেস লিখুন' };
     }
@@ -1404,27 +916,40 @@ export class DBManager {
       return { success: true, message: 'আপনি ইতোমধ্যে আমাদের স্পেশাল অফার আপডেটে যুক্ত আছেন।' };
     }
     const newSub = {
-      id: Date.now(),
+      id: Math.max(0, ...this.data.newsletter_subscribers.map((n: any) => Number(n.id) || 0)) + 1,
       contact: clean,
       type: 'email',
       created_at: new Date().toISOString()
     };
-    this.data.newsletter_subscribers.unshift(newSub);
 
     if (isPgConnected) {
-      pool.query(
-        `INSERT INTO newsletter_subscribers (contact, type) VALUES ($1, $2) ON CONFLICT (contact) DO NOTHING`,
-        [newSub.contact, newSub.type]
-      ).catch((e: any) => console.warn('PG error inserting newsletter:', e.message));
+      try {
+        const res = await pool.query(
+          `INSERT INTO newsletter_subscribers (contact, type) VALUES ($1, $2) ON CONFLICT (contact) DO NOTHING RETURNING id, created_at`,
+          [newSub.contact, newSub.type]
+        );
+        if (res.rows[0]?.id) {
+          newSub.id = res.rows[0].id;
+          if (res.rows[0].created_at) newSub.created_at = new Date(res.rows[0].created_at).toISOString();
+        }
+      } catch (e: any) {
+        console.warn('PG error inserting newsletter:', e.message);
+      }
     }
+
+    this.data.newsletter_subscribers.unshift(newSub);
     return { success: true, message: 'ধন্যবাদ! আপনি সফলভাবে অফার আপডেটে যুক্ত হয়েছেন।' };
   }
 
-  static deleteNewsletterSubscriber(id: number) {
+  static async deleteNewsletterSubscriber(id: number) {
     if (!this.data.newsletter_subscribers) return false;
-    this.data.newsletter_subscribers = this.data.newsletter_subscribers.filter((n: any) => n.id !== id);
+    this.data.newsletter_subscribers = this.data.newsletter_subscribers.filter((n: any) => Number(n.id) !== Number(id));
     if (isPgConnected) {
-      pool.query(`DELETE FROM newsletter_subscribers WHERE id = $1`, [id]).catch((e: any) => console.warn('PG error deleting newsletter subscriber:', e.message));
+      try {
+        await pool.query(`DELETE FROM newsletter_subscribers WHERE id = $1`, [id]);
+      } catch (e: any) {
+        console.warn('PG error deleting newsletter subscriber:', e.message);
+      }
     }
     return true;
   }
@@ -1588,7 +1113,7 @@ export class DBManager {
       try {
         const res = await pool.query(
           `INSERT INTO categories (group_key, en_name, bn_name, icon, image_delete_url) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [cat.group || '', cat.en || '', cat.bn || '', cat.icon || '📦', deleteUrl]
+          [cat.group || '', cat.en || '', cat.bn || '', cat.icon || '', deleteUrl]
         );
         if (res.rows[0]?.id) {
           newId = res.rows[0].id;
@@ -1600,7 +1125,7 @@ export class DBManager {
           await pool.query(`SELECT setval('categories_id_seq', COALESCE((SELECT MAX(id) FROM categories), 1), true)`);
           const res2 = await pool.query(
             `INSERT INTO categories (group_key, en_name, bn_name, icon, image_delete_url) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-            [cat.group || '', cat.en || '', cat.bn || '', cat.icon || '📦', deleteUrl]
+            [cat.group || '', cat.en || '', cat.bn || '', cat.icon || '', deleteUrl]
           );
           if (res2.rows[0]?.id) {
             newId = res2.rows[0].id;
@@ -1611,7 +1136,7 @@ export class DBManager {
           try {
             await pool.query(
               `INSERT INTO categories (id, group_key, en_name, bn_name, icon, image_delete_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET group_key = EXCLUDED.group_key, en_name = EXCLUDED.en_name, bn_name = EXCLUDED.bn_name, icon = EXCLUDED.icon, image_delete_url = EXCLUDED.image_delete_url`,
-              [newId, cat.group || '', cat.en || '', cat.bn || '', cat.icon || '📦', deleteUrl]
+              [newId, cat.group || '', cat.en || '', cat.bn || '', cat.icon || '', deleteUrl]
             );
           } catch (e3: any) {
             console.warn('PG sync explicit id error (cat add):', e3.message);
@@ -1655,22 +1180,21 @@ export class DBManager {
       const newBrand = {
         id: newBrandId,
         name: brand.name,
-        unit: brand.unit,
+        unit: brand.unit || '',
         price: priceNum,
         cost_price: brand.cost_price !== undefined ? Number(brand.cost_price) : 0,
         image: brand.image || '',
         image_delete_url: brand.image_delete_url || '',
-        stock: brand.stock !== undefined ? Number(brand.stock) : 100,
+        stock: brand.stock !== undefined ? Number(brand.stock) : 0,
         force_stock_out: brand.force_stock_out || false
       };
 
       cat.brands.push(newBrand);
       if (isPgConnected) {
         try {
-          // CRITICAL: Ensure parent category exists in Postgres first so foreign key constraint "product_brands_category_id_fkey" is never violated!
           await pool.query(
             `INSERT INTO categories (id, group_key, en_name, bn_name, icon) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`,
-            [cat.id, cat.group || '', cat.en || '', cat.bn || '', cat.icon || '📦']
+            [cat.id, cat.group || '', cat.en || '', cat.bn || '', cat.icon || '']
           );
 
           const pbRes = await pool.query(
@@ -2044,22 +1568,29 @@ export class DBManager {
     return this.data.delivery_areas || [];
   }
 
-  static addDeliveryArea(area: { name: string; charge?: number; is_active?: boolean }) {
+  static async addDeliveryArea(area: { name: string; charge?: number; is_active?: boolean }) {
     if (!this.data.delivery_areas) this.data.delivery_areas = [];
     const newId = Math.max(0, ...this.data.delivery_areas.map(a => a.id || 0)) + 1;
     const newArea = {
       id: newId,
       name: area.name,
-      charge: typeof area.charge === 'number' && !isNaN(area.charge) ? area.charge : (this.data.settings.default_delivery_fee || 60),
+      charge: typeof area.charge === 'number' && !isNaN(area.charge) ? area.charge : (Number(this.data.settings.default_delivery_fee) || 0),
       is_active: area.is_active !== undefined ? area.is_active : true
     };
-    this.data.delivery_areas.push(newArea);
     if (isPgConnected) {
-      pool.query(
-        `INSERT INTO delivery_areas (name, charge, is_active) VALUES ($1, $2, $3)`,
-        [newArea.name, newArea.charge, newArea.is_active]
-      ).catch((e) => console.warn('PG sync error (area add):', e.message));
+      try {
+        const res = await pool.query(
+          `INSERT INTO delivery_areas (name, charge, is_active) VALUES ($1, $2, $3) RETURNING id`,
+          [newArea.name, newArea.charge, newArea.is_active]
+        );
+        if (res.rows[0]?.id) {
+          newArea.id = res.rows[0].id;
+        }
+      } catch (e: any) {
+        console.warn('PG sync error (area add):', e.message);
+      }
     }
+    this.data.delivery_areas.push(newArea);
     return newArea;
   }
 
@@ -2260,14 +1791,24 @@ export class DBManager {
     return newOrder;
   }
 
-  static updateOrderStatus(orderId: number, status: string, riderInfo?: { rider_id?: number; rider_name?: string; rider_phone?: string; rider_vehicle?: string; delivery_note?: string }) {
+  static updateOrderStatus(orderId: number, status: string, riderInfo?: { rider_id?: number | null; rider_name?: string; rider_phone?: string; rider_vehicle?: string; delivery_note?: string }) {
     const order = this.data.orders.find(o => o.id === orderId);
     if (order) {
-      const oldStatus = order.status;
-      const isCurrentlyDelivered = oldStatus === 'delivered' || oldStatus === 'ডেলিভার্ড' || oldStatus === 'সম্পন্ন';
+      const prevKey = normalizeOrderStatusKey(order.status);
+      const nextKey = status ? normalizeOrderStatusKey(status) : prevKey;
+      const isCurrentlyDelivered = prevKey === 'delivered';
 
       if (status) {
-        order.status = normalizeOrderStatusKey(status);
+        order.status = nextKey;
+      }
+
+      if (nextKey === 'delivered') {
+        if (!order.delivered_at) {
+          order.delivered_at = new Date().toISOString();
+        }
+        if (order.payment_status === 'unpaid') {
+          order.payment_status = 'paid';
+        }
       }
       
       // If already delivered, rider CANNOT be assigned or changed
@@ -2295,7 +1836,7 @@ export class DBManager {
 
       if (isPgConnected) {
         pool.query(
-          `UPDATE orders SET status = $1, delivery_rider_id = $2, delivery_rider_name = $3, delivery_rider_phone = $4, delivery_rider_vehicle = $5, delivery_note = $6 WHERE id = $7`,
+          `UPDATE orders SET status = $1, delivery_rider_id = $2, delivery_rider_name = $3, delivery_rider_phone = $4, delivery_rider_vehicle = $5, delivery_note = $6, delivered_at = $7, payment_status = $8 WHERE id = $9`,
           [
             order.status,
             order.delivery_rider_id || null,
@@ -2303,56 +1844,25 @@ export class DBManager {
             order.delivery_rider_phone || null,
             order.delivery_rider_vehicle || null,
             order.delivery_note || null,
+            order.delivered_at || null,
+            order.payment_status || 'pending',
             orderId
           ]
         ).catch((e) => console.warn('PG sync error (order status & rider):', e.message));
       }
       
-      // Stock Restoration if Cancelled
-      if (status === 'বাতিল' && oldStatus !== 'বাতিল') {
-        const items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : order.items_json;
-        for (const item of items) {
-          let brand: any = null;
-          let matchedCat: any = null;
-          const pId = item.productId || item.product_id || item.id;
-          if (pId) {
-            for (const cat of this.data.categories) {
-              const b = cat.brands.find((b: any) => b.id === pId);
-              if (b) {
-                brand = b;
-                matchedCat = cat;
-                break;
-              }
-            }
-          }
-          if (!brand) {
-            for (const cat of this.data.categories) {
-              if (cat.id === item.catId) {
-                const b = cat.brands.find((b: any) => b.name === item.brand);
-                if (b) {
-                  brand = b;
-                  matchedCat = cat;
-                  break;
-                }
-              }
-            }
-          }
-
-          if (brand && brand.stock !== undefined) {
-            brand.stock += item.qty;
-            if (isPgConnected) {
-              if (brand.id) {
-                pool.query(`UPDATE product_brands SET stock = stock + $1 WHERE id = $2`, [item.qty, brand.id]).catch((e: any) => console.warn('PG sync error (stock increment by id):', e.message));
-              } else if (matchedCat) {
-                pool.query(`UPDATE product_brands SET stock = stock + $1 WHERE category_id = $2 AND name = $3`, [item.qty, matchedCat.id, brand.name]).catch((e: any) => console.warn('PG sync error (stock increment):', e.message));
-              }
-            }
-          }
+      // Stock Restoration if Cancelled / Re-deduction if Un-cancelled
+      if ((nextKey === 'cancelled' && prevKey !== 'cancelled') || (prevKey === 'cancelled' && nextKey !== 'cancelled')) {
+        const direction = nextKey === 'cancelled' ? 1 : -1;
+        let items: any[] = [];
+        try {
+          items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : (Array.isArray(order.items_json) ? order.items_json : []);
+        } catch {
+          items = [];
         }
-      } else if (oldStatus === 'বাতিল' && status !== 'বাতিল') {
-        // If un-cancelled, deduct stock again
-        const items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : order.items_json;
         for (const item of items) {
+          const qty = Number(item.qty) || 0;
+          if (qty <= 0) continue;
           let brand: any = null;
           let matchedCat: any = null;
           const pId = item.productId || item.product_id || item.id;
@@ -2380,12 +1890,12 @@ export class DBManager {
           }
 
           if (brand && brand.stock !== undefined) {
-            brand.stock -= item.qty;
+            brand.stock = Math.max(0, brand.stock + direction * qty);
             if (isPgConnected) {
               if (brand.id) {
-                pool.query(`UPDATE product_brands SET stock = stock - $1 WHERE id = $2`, [item.qty, brand.id]).catch((e: any) => console.warn('PG sync error (stock decrement by id):', e.message));
+                pool.query(`UPDATE product_brands SET stock = GREATEST(0, stock + $1) WHERE id = $2`, [direction * qty, brand.id]).catch((e: any) => console.warn('PG sync error (stock adjust by id):', e.message));
               } else if (matchedCat) {
-                pool.query(`UPDATE product_brands SET stock = stock - $1 WHERE category_id = $2 AND name = $3`, [item.qty, matchedCat.id, brand.name]).catch((e: any) => console.warn('PG sync error (stock decrement):', e.message));
+                pool.query(`UPDATE product_brands SET stock = GREATEST(0, stock + $1) WHERE category_id = $2 AND name = $3`, [direction * qty, matchedCat.id, brand.name]).catch((e: any) => console.warn('PG sync error (stock adjust):', e.message));
               }
             }
           }
@@ -2512,16 +2022,16 @@ export class DBManager {
 
   static async addDeliveryRider(rider: { name: string; phone: string; password?: string; vehicle?: string; area?: string; address?: string; is_active?: boolean }) {
     const newId = Math.max(0, ...this.data.delivery_riders.map(r => r.id || 0)) + 1;
-    const rawPass = rider.password && rider.password.trim().length > 0 ? rider.password.trim() : '123456';
-    const password_hash = await bcrypt.hash(rawPass, 10);
+    const rawPass = rider.password && rider.password.trim().length > 0 ? rider.password.trim() : '';
+    const password_hash = rawPass ? await bcrypt.hash(rawPass, 10) : '';
 
     const newRider: DeliveryRider = {
       id: newId,
       name: rider.name.trim(),
       phone: rider.phone.trim(),
       password_hash,
-      vehicle: rider.vehicle?.trim() || 'মোটরসাইকেল',
-      area: rider.area?.trim() || 'ঢাকা',
+      vehicle: rider.vehicle?.trim() || '',
+      area: rider.area?.trim() || '',
       address: rider.address?.trim() || '',
       is_active: rider.is_active !== undefined ? rider.is_active : true,
       created_at: new Date().toISOString()
@@ -2665,14 +2175,52 @@ export class DBManager {
       throw new Error('এই অর্ডারটি আপনার আইডিতে অ্যাসাইন করা নেই');
     }
 
-    order.status = normalizeOrderStatusKey(status);
+    const prevKey = normalizeOrderStatusKey(order.status);
+    const nextKey = normalizeOrderStatusKey(status);
+    order.status = nextKey;
     if (note !== undefined) {
       order.delivery_note = note;
     }
-    if (status === 'delivered' || status === 'ডেলিভার্ড') {
-      order.delivered_at = new Date().toISOString();
+    if (nextKey === 'delivered') {
+      if (!order.delivered_at) {
+        order.delivered_at = new Date().toISOString();
+      }
       if (order.payment_status === 'unpaid') {
         order.payment_status = 'paid';
+      }
+    }
+
+    // Restore stock if rider cancels an order
+    if (nextKey === 'cancelled' && prevKey !== 'cancelled') {
+      let items: any[] = [];
+      try {
+        items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : (Array.isArray(order.items_json) ? order.items_json : []);
+      } catch {
+        items = [];
+      }
+      for (const item of items) {
+        const qty = Number(item.qty) || 0;
+        if (qty <= 0) continue;
+        let brand: any = null;
+        const pId = item.productId || item.product_id || item.id;
+        if (pId) {
+          for (const cat of this.data.categories) {
+            const b = cat.brands.find((b: any) => b.id === pId);
+            if (b) { brand = b; break; }
+          }
+        }
+        if (!brand && (item.brand || item.product_name)) {
+          for (const cat of this.data.categories) {
+            const b = cat.brands.find((b: any) => b.name === item.brand || b.name === item.product_name);
+            if (b) { brand = b; break; }
+          }
+        }
+        if (brand && brand.stock !== undefined) {
+          brand.stock += qty;
+          if (isPgConnected && brand.id) {
+            pool.query(`UPDATE product_brands SET stock = stock + $1 WHERE id = $2`, [qty, brand.id]).catch((e: any) => console.warn('PG sync error (rider cancel stock restore):', e.message));
+          }
+        }
       }
     }
 
@@ -2847,12 +2395,12 @@ export class DBManager {
           if (matchedBrand.id) {
             pool.query(
               `UPDATE product_brands SET name = $1, unit = $2, price = $3, cost_price = $4, stock = $5, force_stock_out = $6 WHERE id = $7`,
-              [matchedBrand.name, matchedBrand.unit || 'প্রতি কেজি', matchedBrand.price, matchedBrand.cost_price || 0, matchedBrand.stock ?? 100, matchedBrand.force_stock_out || false, matchedBrand.id]
+              [matchedBrand.name, matchedBrand.unit || '', matchedBrand.price, matchedBrand.cost_price || 0, matchedBrand.stock ?? 0, matchedBrand.force_stock_out || false, matchedBrand.id]
             ).catch((e: any) => console.warn('PG sync error (bulk product update by ID):', e.message));
           } else {
             pool.query(
               `UPDATE product_brands SET unit = $1, price = $2, cost_price = $3, stock = $4, force_stock_out = $5 WHERE category_id = $6 AND name = $7`,
-              [matchedBrand.unit || 'প্রতি কেজি', matchedBrand.price, matchedBrand.cost_price || 0, matchedBrand.stock ?? 100, matchedBrand.force_stock_out || false, matchedCat.id, matchedBrand.name]
+              [matchedBrand.unit || '', matchedBrand.price, matchedBrand.cost_price || 0, matchedBrand.stock ?? 0, matchedBrand.force_stock_out || false, matchedCat.id, matchedBrand.name]
             ).catch((e: any) => console.warn('PG sync error (bulk product update by Name):', e.message));
           }
         }
@@ -3018,8 +2566,10 @@ export class DBManager {
 
   static async createPackageOrder(order: any) {
     if (!this.data.package_orders) this.data.package_orders = [];
-    // Stock decrement for linked items
     const items = Array.isArray(order.items_json) ? order.items_json : [];
+
+    // Pass 1: Validate all items & stock BEFORE deducting any stock
+    const matchedEntries: Array<{ brand: any; qty: number }> = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       let brand: any = null;
@@ -3033,7 +2583,7 @@ export class DBManager {
           }
         }
       }
-      if (!brand && item.brand) {
+      if (!brand && (item.brand || item.product_name)) {
         for (const cat of this.data.categories) {
           const b = cat.brands.find((b: any) => b.name === item.brand || b.name === item.product_name);
           if (b) {
@@ -3044,14 +2594,22 @@ export class DBManager {
       }
 
       if (brand) {
-        if (brand.force_stock_out || (brand.stock !== undefined && brand.stock < item.qty)) {
+        const qty = Number(item.qty) || 1;
+        if (brand.force_stock_out || (brand.stock !== undefined && brand.stock < qty)) {
           throw new Error(`'${item.brand || item.product_name || brand.name}' এর স্টক পর্যাপ্ত নয় (বর্তমান স্টক: ${brand.stock || 0})`);
         }
-        items[i].cost_price = brand.cost_price || 0;
+        items[i].cost_price = brand.cost_price || items[i].cost_price || 0;
         if (brand.id) items[i].productId = brand.id;
-        brand.stock = (brand.stock || 100) - item.qty;
+        matchedEntries.push({ brand, qty });
+      }
+    }
+
+    // Pass 2: Deduct stock atomically after all items passed validation
+    for (const { brand, qty } of matchedEntries) {
+      if (brand.stock !== undefined) {
+        brand.stock = Math.max(0, brand.stock - qty);
         if (isPgConnected && brand.id) {
-          pool.query(`UPDATE product_brands SET stock = stock - $1 WHERE id = $2`, [item.qty, brand.id]).catch((e: any) => console.warn('PG sync error (package stock decrement):', e.message));
+          pool.query(`UPDATE product_brands SET stock = GREATEST(0, stock - $1) WHERE id = $2`, [qty, brand.id]).catch((e: any) => console.warn('PG sync error (package stock decrement):', e.message));
         }
       }
     }
@@ -3074,8 +2632,8 @@ export class DBManager {
       delivery_fee: Number(order.delivery_fee) || 0,
       total_amount: Number(order.total_amount) || 0,
       items_json: items,
-      status: 'পেন্ডিং',
-      payment_status: order.payment_status || (order.payment_method === 'ক্যাশ অন ডেলিভারি' ? 'unpaid' : 'pending'),
+      status: 'pending',
+      payment_status: order.payment_status || (order.payment_method === 'ক্যাশ অন ডেলিভারি' || String(order.payment_method || '').toLowerCase() === 'cod' ? 'unpaid' : 'pending'),
       payment_verified_at: order.payment_verified_at || null,
       payment_verified_data: order.payment_verified_data || null,
       created_at: new Date().toISOString()
@@ -3121,24 +2679,76 @@ export class DBManager {
     if (!this.data.package_orders) return null;
     const order = this.data.package_orders.find(o => o.id === orderId);
     if (order) {
-      const oldStatus = order.status;
-      const isCurrentlyDelivered = oldStatus === 'delivered' || oldStatus === 'ডেলিভার্ড' || oldStatus === 'সম্পন্ন';
+      const prevKey = normalizeOrderStatusKey(order.status);
+      const nextKey = status ? normalizeOrderStatusKey(status) : prevKey;
+      const isCurrentlyDelivered = prevKey === 'delivered';
 
       if (status) {
-        order.status = normalizeOrderStatusKey(status);
+        order.status = nextKey;
       }
 
       // If already delivered, rider CANNOT be assigned or changed
       if (!isCurrentlyDelivered && riderInfo) {
-        if (riderInfo.rider_id !== undefined) order.delivery_rider_id = riderInfo.rider_id;
+        if (riderInfo.rider_id !== undefined) {
+          order.delivery_rider_id = riderInfo.rider_id || null;
+          if (riderInfo.rider_id) {
+            const foundRider = (this.data.delivery_riders || []).find(r => r.id === Number(riderInfo.rider_id));
+            if (foundRider) {
+              if (!riderInfo.rider_name) order.delivery_rider_name = foundRider.name;
+              if (!riderInfo.rider_phone) order.delivery_rider_phone = foundRider.phone;
+              if (!riderInfo.rider_vehicle) order.delivery_rider_vehicle = foundRider.vehicle;
+            }
+          } else {
+            order.delivery_rider_name = null;
+            order.delivery_rider_phone = null;
+            order.delivery_rider_vehicle = null;
+          }
+        }
         if (riderInfo.rider_name !== undefined) order.delivery_rider_name = riderInfo.rider_name;
         if (riderInfo.rider_phone !== undefined) order.delivery_rider_phone = riderInfo.rider_phone;
         if (riderInfo.rider_vehicle !== undefined) order.delivery_rider_vehicle = riderInfo.rider_vehicle;
         if (riderInfo.delivery_note !== undefined) order.delivery_note = riderInfo.delivery_note;
       }
-      if (status === 'ডেলিভার্ড' && !order.delivered_at) {
-        order.delivered_at = new Date().toISOString();
+      if (nextKey === 'delivered') {
+        if (!order.delivered_at) {
+          order.delivered_at = new Date().toISOString();
+        }
         if (order.payment_status === 'unpaid') order.payment_status = 'paid';
+      }
+
+      // Restore / Re-deduct stock on cancel / un-cancel
+      if ((nextKey === 'cancelled' && prevKey !== 'cancelled') || (prevKey === 'cancelled' && nextKey !== 'cancelled')) {
+        const direction = nextKey === 'cancelled' ? 1 : -1;
+        let items: any[] = [];
+        try {
+          items = typeof order.items_json === 'string' ? JSON.parse(order.items_json) : (Array.isArray(order.items_json) ? order.items_json : []);
+        } catch {
+          items = [];
+        }
+        for (const item of items) {
+          const qty = Number(item.qty) || 0;
+          if (qty <= 0) continue;
+          let brand: any = null;
+          const pId = item.productId || item.product_id || item.id;
+          if (pId) {
+            for (const cat of this.data.categories) {
+              const b = cat.brands.find((b: any) => b.id === pId);
+              if (b) { brand = b; break; }
+            }
+          }
+          if (!brand && (item.brand || item.product_name)) {
+            for (const cat of this.data.categories) {
+              const b = cat.brands.find((b: any) => b.name === item.brand || b.name === item.product_name);
+              if (b) { brand = b; break; }
+            }
+          }
+          if (brand && brand.stock !== undefined) {
+            brand.stock = Math.max(0, brand.stock + direction * qty);
+            if (isPgConnected && brand.id) {
+              pool.query(`UPDATE product_brands SET stock = GREATEST(0, stock + $1) WHERE id = $2`, [direction * qty, brand.id]).catch((e: any) => console.warn('PG sync error (package stock adjust):', e.message));
+            }
+          }
+        }
       }
 
       if (isPgConnected) {
@@ -3152,7 +2762,7 @@ export class DBManager {
     return null;
   }
 
-  static async assignRiderToPackageOrder(orderId: number, riderId: number) {
+  static async assignRiderToPackageOrder(orderId: number, riderId: number, deliveryNote?: string) {
     if (!this.data.package_orders) return null;
     const order = this.data.package_orders.find(o => o.id === orderId);
     if (!order) return null;
@@ -3168,12 +2778,15 @@ export class DBManager {
     order.delivery_rider_name = rider.name;
     order.delivery_rider_phone = rider.phone;
     order.delivery_rider_vehicle = rider.vehicle;
-    if (order.status === 'পেন্ডিং') order.status = 'প্রসেসিং';
+    if (deliveryNote !== undefined) {
+      order.delivery_note = deliveryNote;
+    }
+    if (order.status === 'পেন্ডিং' || order.status === 'pending') order.status = 'প্রসেসিং';
 
     if (isPgConnected) {
       pool.query(
-        `UPDATE package_orders SET delivery_rider_id = $1, delivery_rider_name = $2, delivery_rider_phone = $3, delivery_rider_vehicle = $4, status = $5 WHERE id = $6`,
-        [rider.id, rider.name, rider.phone, rider.vehicle, order.status, order.id]
+        `UPDATE package_orders SET delivery_rider_id = $1, delivery_rider_name = $2, delivery_rider_phone = $3, delivery_rider_vehicle = $4, status = $5, delivery_note = $6 WHERE id = $7`,
+        [rider.id, rider.name, rider.phone, rider.vehicle, order.status, order.delivery_note || null, order.id]
       ).catch((e: any) => console.warn('PG sync error (package rider assign):', e.message));
     }
     return order;
@@ -3319,12 +2932,12 @@ export class DBManager {
     const newSession: AdminSession = {
       admin_id: adminId,
       session_token: sessionToken,
-      device_name: info.device_name || 'Web Browser',
-      device_type: info.device_type || 'desktop',
-      browser: info.browser || 'Unknown',
-      os: info.os || 'Unknown OS',
-      ip_address: info.ip_address || '127.0.0.1',
-      location: info.location || 'Dhaka, Bangladesh',
+      device_name: info.device_name || '',
+      device_type: info.device_type,
+      browser: info.browser || '',
+      os: info.os || '',
+      ip_address: info.ip_address || '',
+      location: info.location || '',
       last_active: new Date().toISOString(),
       created_at: new Date().toISOString()
     };
@@ -3425,16 +3038,16 @@ export class DBManager {
 
     if (adminSessions.length === 0 || !this.data.admin_sessions.some((s) => s.session_token === token)) {
       if (adminSessions.length >= 3) {
-        const oldest = adminSessions.reduce((prev, curr) => (new Date(prev.last_active) < new Date(curr.last_active) ? prev : curr));
+        const oldest = adminSessions.reduce((prev, curr) => (new Date(prev.last_active || 0) < new Date(curr.last_active || 0) ? prev : curr));
         await this.removeAdminSession(oldest.session_token);
       }
       await this.addAdminSession(adminId, token, {
-        device_name: 'ওয়েব ব্রাউজার (সংরক্ষিত সেশন)',
-        device_type: 'desktop',
-        browser: 'Standard Browser',
-        os: 'Web OS',
-        ip_address: '127.0.0.1',
-        location: 'ঢাকা, বাংলাদেশ'
+        device_name: '',
+        device_type: undefined,
+        browser: '',
+        os: '',
+        ip_address: '',
+        location: ''
       });
     }
     return token;
@@ -3534,6 +3147,21 @@ export class DBManager {
     }
 
     return { success: true, review: newReview };
+  }
+
+  static async deleteProductReview(id: number) {
+    if (!this.data.product_reviews) return false;
+    const before = this.data.product_reviews.length;
+    this.data.product_reviews = this.data.product_reviews.filter((r: any) => Number(r.id) !== Number(id));
+    if (isPgConnected) {
+      try {
+        const res = await pool.query(`DELETE FROM product_reviews WHERE id = $1`, [id]);
+        return (res.rowCount || 0) > 0 || this.data.product_reviews.length < before;
+      } catch (e: any) {
+        console.warn('PG error deleting product_review:', e.message);
+      }
+    }
+    return this.data.product_reviews.length < before;
   }
 }
 

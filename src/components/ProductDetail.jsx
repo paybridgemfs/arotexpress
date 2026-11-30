@@ -263,17 +263,15 @@ export default function ProductDetail({ categoryId, category, isLoading, onBack 
           position: 'sticky',
           top: 0,
           zIndex: 10,
-          backgroundColor: 'var(--paper)',
-          backdropFilter: 'blur(10px)',
-          WebkitBackdropFilter: 'blur(10px)',
-          padding: '10px 16px',
+          backgroundColor: '#FFFFFF',
+          padding: '10px var(--page-gutter, 16px)',
           borderBottom: '1px solid var(--rule)',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px'
         }}
       >
-        <div className="section-wrap" style={{ padding: 0, width: '100%', maxWidth: '1480px', margin: '0 auto', display: 'flex', gap: '8px' }}>
+        <div className="section-wrap" style={{ padding: 0, width: '100%', maxWidth: 'var(--store-max-width, 1280px)', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '10px' }}>
           
           {/* Consistent Back Button */}
           <div>
@@ -284,16 +282,16 @@ export default function ProductDetail({ categoryId, category, isLoading, onBack 
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                backgroundColor: 'var(--surface-bright, #FFFFFF)',
+                justifyContent: 'center',
+                width: '34px',
+                height: '34px',
+                backgroundColor: '#F4F7F5',
                 border: '1px solid var(--rule)',
-                borderRadius: 'var(--radius-pill)',
-                padding: '5px',
+                borderRadius: '8px',
                 fontSize: '13px',
                 fontWeight: 700,
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-sm)'
+                color: 'var(--ink)',
+                cursor: 'pointer'
               }}
             >
               <ArrowLeft size={16} />
@@ -344,7 +342,7 @@ export default function ProductDetail({ categoryId, category, isLoading, onBack 
             const key = b.id ? `p-${b.id}` : `${category.id}-${b.name}`;
             const item = cart[key] || cart[`${category.id}-${b.name}`];
             const qty = item ? item.qty : 0;
-            const stock = b.stock ?? 100;
+            const stock = b.stock ?? 0;
             const isOutOfStock = b.force_stock_out || stock === 0;
 
             const itemMeta = {
@@ -363,11 +361,11 @@ export default function ProductDetail({ categoryId, category, isLoading, onBack 
             return (
               <motion.div
                 className="product-card-modern"
-                key={b.name}
+                key={b.id ? `p-${b.id}` : `${category.id}-${b.name}-${idx}`}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25, delay: Math.min(idx * 0.02, 0.2) }}
-                whileHover={!isOutOfStock ? { y: -4, boxShadow: 'var(--shadow-md)' } : {}}
+                whileHover={!isOutOfStock ? { y: -2, boxShadow: 'var(--shadow-md)' } : {}}
                 style={{ opacity: isOutOfStock ? 0.7 : 1 }}
               >
                 <div
@@ -443,11 +441,12 @@ export default function ProductDetail({ categoryId, category, isLoading, onBack 
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '6px',
-                            opacity: isOutOfStock ? 0.5 : 1,
+                            gap: '5px',
+                            opacity: isOutOfStock ? 0.55 : 1,
                             cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-                            background: isOutOfStock ? 'var(--muted)' : undefined,
-                            borderColor: isOutOfStock ? 'var(--muted)' : undefined
+                            background: isOutOfStock ? '#F3F4F6' : undefined,
+                            color: isOutOfStock ? '#6B7280' : undefined,
+                            borderColor: isOutOfStock ? '#E5E7EB' : undefined
                           }}
                           disabled={isOutOfStock}
                         >

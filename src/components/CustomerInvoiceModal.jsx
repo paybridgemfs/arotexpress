@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { motion } from 'motion/react';
 import { X, Printer, Download, CheckCircle2, Phone, MapPin, Building2, Calendar, Clock, CreditCard, Banknote, Truck, User } from 'lucide-react';
 import { useStoreData } from '../context/StoreDataContext';
-import { toBengaliNumber, formatStockDisplay, getOrderStatusBn as getStatusBn } from '../utils/bengali.js';
+import { toBengaliNumber, formatStockDisplay } from '../utils/bengali.js';
 import { printElement } from '../utils/printHelper.js';
 
 function safeFormatDate(dateVal) {
@@ -30,18 +30,18 @@ function safeFormatTime(dateVal) {
 }
 
 export default function CustomerInvoiceModal({ isOpen = true, order, settings: propSettings, onClose }) {
+  const storeData = useStoreData();
   if (isOpen === false || !order) return null;
 
-  const storeData = useStoreData();
   const settings = propSettings || storeData?.settings || {};
 
-  const siteName = settings?.site_name || 'আড়ৎ এক্সপ্রেস';
-  const siteTagline = settings?.site_tagline || 'Arot Express — তাজা পাইকারি ও খুচরা মুদি বাজার';
-  const siteHelpline = settings?.site_helpline || '০১৭১২-৩৪৫৬৭৮';
-  const siteAddress = settings?.site_address || 'ঢাকা, বাংলাদেশ';
+  const siteName = settings?.site_name || '';
+  const siteTagline = settings?.site_tagline || '';
+  const siteHelpline = settings?.site_helpline || '';
+  const siteAddress = settings?.site_address || '';
   
   const logoImageUrl = settings?.logo_image_url || '';
-  const logoTextEn = settings?.logo_text_en || 'AE';
+  const logoTextEn = settings?.logo_text_en || '';
 
   let items = [];
   try {
@@ -214,14 +214,21 @@ export default function CustomerInvoiceModal({ isOpen = true, order, settings: p
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '3px' }}>
                 <span style={{ color: '#6b7280' }}>অর্ডার স্ট্যাটাস:</span>
-                <span style={{ fontWeight: 700, color: order.status === 'delivered' ? '#059669' : '#111827' }}>
+                <span
+                  style={{
+                    fontWeight: 700,
+                    color: ['delivered', 'ডেলিভার্ড', 'সম্পন্ন'].includes(String(order.status || '').toLowerCase().trim())
+                      ? '#059669'
+                      : '#111827'
+                  }}
+                >
                   {getStatusBn(order.status)}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '3px' }}>
                 <span style={{ color: '#6b7280' }}>পেমেন্ট মাধ্যম:</span>
                 <span style={{ fontWeight: 600 }}>
-                  {order.payment_method === 'cod' ? 'ক্যাশ অন ডেলিভারি (COD)' : order.payment_method}
+                  {['cod', 'cash'].includes(String(order.payment_method || '').toLowerCase().trim()) ? 'ক্যাশ অন ডেলিভারি (COD)' : order.payment_method}
                 </span>
               </div>
               {order.trx_id && (
@@ -253,7 +260,10 @@ export default function CustomerInvoiceModal({ isOpen = true, order, settings: p
                 </tr>
               </thead>
               <tbody>
-                {items.map((it, idx) => (
+                {items.map((it, idx) => {
+                  const unitPrice = Number(it.final_price ?? it.price) || 0;
+                  const qtyNum = Number(it.qty) || 1;
+                  return (
                   <tr key={idx} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td className="mono" style={{ padding: '7px 8px', textAlign: 'center', color: '#6b7280' }}>
                       {toBengaliNumber(idx + 1)}
@@ -265,16 +275,17 @@ export default function CustomerInvoiceModal({ isOpen = true, order, settings: p
                       </div>
                     </td>
                     <td className="mono" style={{ padding: '7px 8px', textAlign: 'center', fontWeight: 600 }}>
-                      {formatStockDisplay(it.qty, it.unit)}
+                      {formatStockDisplay(qtyNum, it.unit)}
                     </td>
                     <td className="mono" style={{ padding: '7px 8px', textAlign: 'right', color: '#4b5563' }}>
-                      ৳{toBengaliNumber(it.price)}
+                      ৳{toBengaliNumber(unitPrice)}
                     </td>
                     <td className="mono" style={{ padding: '7px 8px', textAlign: 'right', fontWeight: 700, color: '#111827' }}>
-                      ৳{toBengaliNumber(it.price * it.qty)}
+                      ৳{toBengaliNumber(unitPrice * qtyNum)}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

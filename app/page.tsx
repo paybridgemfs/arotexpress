@@ -12,9 +12,9 @@ function resolveAbsoluteUrl(url: string, baseUrl: string): string {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
     return url;
   }
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const cleanBase = (baseUrl || '').replace(/\/+$/, '');
   const cleanPath = url.startsWith('/') ? url : `/${url}`;
-  return `${cleanBase}${cleanPath}`;
+  return cleanBase ? `${cleanBase}${cleanPath}` : cleanPath;
 }
 
 export async function generateMetadata({
@@ -24,24 +24,23 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const resolvedParams = searchParams ? await searchParams : {};
   const catQuery = resolvedParams.category || resolvedParams.cat;
-  const siteUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://arot-express.com';
+  const siteUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim();
 
   try {
     const DBManager = await getDB();
     const categories = DBManager.getCategories() || [];
     const settings: any = DBManager.getSettings() || {};
-    const siteName = (settings.site_name || 'আড়ৎ এক্সপ্রেস (Arot Express)').trim();
+    const siteName = (settings.site_name || '').trim();
 
     if (catQuery && typeof catQuery === 'string') {
       const cat = categories.find((c: any) => String(c.id) === String(catQuery) || c.en?.toLowerCase() === catQuery.toLowerCase());
       if (cat) {
-        const title = `${cat.bn} (${cat.en}) — ${siteName}`;
+        const title = siteName ? `${cat.bn} (${cat.en}) — ${siteName}` : `${cat.bn} (${cat.en})`;
         const brandNames = (cat.brands || []).map((b: any) => b.name).join(', ');
-        const description = brandNames
-          ? `${cat.bn} এর উপলব্ধ ব্র্যান্ড ও পণ্য: ${brandNames}। আড়ত দরে অনলাইনে অর্ডার করুন।`
-          : `${cat.bn} (${cat.en}) পণ্য আড়ত দরে ঘরে বসে অর্ডার করুন।`;
+        const description = brandNames ? `${cat.bn}: ${brandNames}` : '';
 
-        const rawImage = cat.icon || ((cat as any).image as string) || (cat.brands && cat.brands.length > 0 && cat.brands[0].image ? cat.brands[0].image : '') || settings.banner_url || settings.logo_image_url || '';
+        const isUrl = (v: unknown): v is string => typeof v === 'string' && (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('/'));
+        const rawImage = [cat.icon, (cat as any).image].find(isUrl) || '';
         const absoluteImageUrl = rawImage ? resolveAbsoluteUrl(rawImage, siteUrl) : '';
 
         const ogImages = absoluteImageUrl
@@ -63,8 +62,8 @@ export async function generateMetadata({
           openGraph: {
             title,
             description,
-            url: `${siteUrl.replace(/\/+$/, '')}/?category=${cat.id}`,
-            siteName,
+            url: siteUrl ? `${siteUrl.replace(/\/+$/, '')}/?category=${cat.id}` : undefined,
+            siteName: siteName || undefined,
             locale: 'bn_BD',
             type: 'website',
             images: ogImages
@@ -127,8 +126,8 @@ export default async function HomePage() {
           overflow: 'hidden'
         }}
       >
-        <h1>{settings?.header_title || 'মুদি বাজারের পুরো লিস্ট, এক জায়গায়।'}</h1>
-        <p>{settings?.header_subtitle || 'চাল-ডাল থেকে মাছ-মসলা — আড়তের মতো দরে, ঘরে বসে অর্ডার করুন।'}</p>
+        {settings?.header_title && <h1>{settings.header_title}</h1>}
+        {settings?.header_subtitle && <p>{settings.header_subtitle}</p>}
         
         {activeGroups.map((group: any) => {
           const groupCats = activeCategories.filter((cat: any) => cat.group === group.key);

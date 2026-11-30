@@ -70,6 +70,19 @@ const REACT_ICON_PICKER_LIST = [
   { name: 'FaEnvelopeOpenText', label: 'Newsletter' }
 ];
 
+function isSafeSocialUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
 export default function AdminSocialLinks({ adminToken }) {
   const { settings = {}, fetchData } = useStoreData();
   const { showToast } = useCart();
@@ -102,6 +115,7 @@ export default function AdminSocialLinks({ adminToken }) {
 
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   // Hydrate from settings
   useEffect(() => {
@@ -109,10 +123,7 @@ export default function AdminSocialLinks({ adminToken }) {
       if (Array.isArray(settings.social_links)) {
         setSocialLinks(settings.social_links);
       } else {
-        setSocialLinks([
-          { id: 'soc-1', name: 'Facebook', text: 'ফেসবুক পেজ', url: 'https://facebook.com', icon: 'FaFacebook', bg_color: '#1877F2', text_color: '#FFFFFF', is_active: true },
-          { id: 'soc-2', name: 'WhatsApp', text: 'হোয়াটসঅ্যাপ', url: 'https://wa.me/8801712345678', icon: 'FaWhatsapp', bg_color: '#25D366', text_color: '#FFFFFF', is_active: true }
-        ]);
+        setSocialLinks([]);
       }
       setSocialsPosition(settings.socials_position || 'inline');
       setSocialsEnabled(settings.socials_enabled !== false);
@@ -120,6 +131,7 @@ export default function AdminSocialLinks({ adminToken }) {
       setSocialsMobileBehavior(settings.socials_mobile_behavior || 'auto_floating');
       setSocialsShape(settings.socials_shape || 'pill');
       setSocialsSize(settings.socials_size || 'md');
+      setHasUnsavedChanges(false);
     }
   }, [settings]);
 
@@ -176,11 +188,22 @@ export default function AdminSocialLinks({ adminToken }) {
       showToast?.('অনুগ্রহ করে নাম, বাটন টেক্সট ও লিংক পূরণ করুন');
       return;
     }
+    if (!isSafeSocialUrl(formData.url)) {
+      showToast?.('অনুগ্রহ করে বৈধ লিংক দিন (https://, http://, tel:, mailto: অথবা / দিয়ে শুরু হতে হবে)');
+      return;
+    }
+
+    const cleanedFormData = {
+      ...formData,
+      name: formData.name.trim(),
+      text: formData.text.trim(),
+      url: formData.url.trim()
+    };
 
     if (editingId) {
       // Update
       setSocialLinks((prev) =>
-        prev.map((item) => (item.id === editingId ? { ...formData, id: editingId } : item))
+        prev.map((item) => (item.id === editingId ? { ...cleanedFormData, id: editingId } : item))
       );
     } else {
       // Add
@@ -189,9 +212,10 @@ export default function AdminSocialLinks({ adminToken }) {
         return;
       }
       const newId = `soc-${Date.now()}`;
-      setSocialLinks((prev) => [...prev, { ...formData, id: newId }]);
+      setSocialLinks((prev) => [...prev, { ...cleanedFormData, id: newId }]);
     }
 
+    setHasUnsavedChanges(true);
     setIsFormOpen(false);
     setEditingId(null);
   };
@@ -207,6 +231,7 @@ export default function AdminSocialLinks({ adminToken }) {
     });
     if (ok) {
       setSocialLinks((prev) => prev.filter((item) => item.id !== id));
+      setHasUnsavedChanges(true);
     }
   };
 
@@ -215,6 +240,7 @@ export default function AdminSocialLinks({ adminToken }) {
     setSocialLinks((prev) =>
       prev.map((item) => (item.id === id ? { ...item, is_active: !item.is_active } : item))
     );
+    setHasUnsavedChanges(true);
   };
 
   // Move Up/Down
@@ -226,6 +252,7 @@ export default function AdminSocialLinks({ adminToken }) {
     updated[index] = updated[targetIndex];
     updated[targetIndex] = temp;
     setSocialLinks(updated);
+    setHasUnsavedChanges(true);
   };
 
   // Save All Settings to Backend API
@@ -258,6 +285,7 @@ export default function AdminSocialLinks({ adminToken }) {
       }
 
       setSaveSuccess(true);
+      setHasUnsavedChanges(false);
       showToast?.('সোশ্যাল লিংক ও বাটন সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
       fetchData(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -286,7 +314,22 @@ export default function AdminSocialLinks({ adminToken }) {
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {hasUnsavedChanges && !saving && (
+              <span
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  color: '#92400e',
+                  background: '#fef3c7',
+                  border: '1px solid #fcd34d',
+                  padding: '4px 10px',
+                  borderRadius: '999px'
+                }}
+              >
+                অসংরক্ষিত পরিবর্তন রয়েছে
+              </span>
+            )}
             <button
               type="button"
               className="admin-btn primary"
@@ -313,7 +356,7 @@ export default function AdminSocialLinks({ adminToken }) {
               onClick={handleSaveToBackend}
               disabled={saving}
               style={{
-                background: saveSuccess ? '#16a34a' : '#006C4C',
+                background: saveSuccess ? '#16a34a' : hasUnsavedChanges ? '#d97706' : '#006C4C',
                 padding: '8px 18px',
                 fontSize: '13px',
                 fontWeight: 700,
@@ -352,7 +395,7 @@ export default function AdminSocialLinks({ adminToken }) {
                 <input
                   type="checkbox"
                   checked={socialsEnabled}
-                  onChange={(e) => setSocialsEnabled(e.target.checked)}
+                  onChange={(e) => { setSocialsEnabled(e.target.checked); setHasUnsavedChanges(true); }}
                   style={{ width: '18px', height: '18px', accentColor: 'var(--green)', cursor: 'pointer' }}
                 />
               </label>
@@ -365,7 +408,7 @@ export default function AdminSocialLinks({ adminToken }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <button
                     type="button"
-                    onClick={() => setSocialsPosition('inline')}
+                    onClick={() => { setSocialsPosition('inline'); setHasUnsavedChanges(true); }}
                     style={{
                       padding: '10px',
                       borderRadius: '8px',
@@ -389,7 +432,7 @@ export default function AdminSocialLinks({ adminToken }) {
 
                   <button
                     type="button"
-                    onClick={() => setSocialsPosition('fixed')}
+                    onClick={() => { setSocialsPosition('fixed'); setHasUnsavedChanges(true); }}
                     style={{
                       padding: '10px',
                       borderRadius: '8px',
@@ -427,7 +470,7 @@ export default function AdminSocialLinks({ adminToken }) {
                     <button
                       key={mode.id}
                       type="button"
-                      onClick={() => setSocialsDisplayMode(mode.id)}
+                      onClick={() => { setSocialsDisplayMode(mode.id); setHasUnsavedChanges(true); }}
                       style={{
                         padding: '8px 6px',
                         borderRadius: '6px',
@@ -461,7 +504,7 @@ export default function AdminSocialLinks({ adminToken }) {
                     <button
                       key={mb.id}
                       type="button"
-                      onClick={() => setSocialsMobileBehavior(mb.id)}
+                      onClick={() => { setSocialsMobileBehavior(mb.id); setHasUnsavedChanges(true); }}
                       style={{
                         padding: '8px 6px',
                         borderRadius: '6px',
@@ -489,7 +532,7 @@ export default function AdminSocialLinks({ adminToken }) {
                   </label>
                   <select
                     value={socialsShape}
-                    onChange={(e) => setSocialsShape(e.target.value)}
+                    onChange={(e) => { setSocialsShape(e.target.value); setHasUnsavedChanges(true); }}
                     style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid var(--rule)', fontSize: '12.5px', background: '#fff' }}
                   >
                     <option value="pill">পিল / গোল (Pill - 50px)</option>
@@ -504,7 +547,7 @@ export default function AdminSocialLinks({ adminToken }) {
                   </label>
                   <select
                     value={socialsSize}
-                    onChange={(e) => setSocialsSize(e.target.value)}
+                    onChange={(e) => { setSocialsSize(e.target.value); setHasUnsavedChanges(true); }}
                     style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid var(--rule)', fontSize: '12.5px', background: '#fff' }}
                   >
                     <option value="sm">ছোট (Compact / Small)</option>

@@ -12,15 +12,37 @@ export function updateAppMeta(settings, customTitle = null) {
 
     if (!settings) return;
 
-    const siteName = (settings.site_name || 'আড়ৎ এক্সপ্রেস (Arot Express)').trim();
-    const siteTagline = (settings.site_tagline || 'তাজা পাইকারি ও খুচরা মুদি বাজার').trim();
+    const siteName = (settings.site_name || '').trim();
+    const siteTagline = (settings.site_tagline || '').trim();
     
-    const documentTitle = siteTagline ? `${siteName} — ${siteTagline}` : siteName;
-    if (documentTitle && document.title !== documentTitle) {
+    const documentTitle = siteName && siteTagline ? `${siteName} — ${siteTagline}` : (siteName || siteTagline);
+    if (document.title !== documentTitle) {
       document.title = documentTitle;
     }
+
+    const favSource = (settings.favicon_image_url || '').trim();
+    const existingIcon = document.querySelector("link[rel='icon']") || document.querySelector("link[rel='shortcut icon']");
+    if (favSource) {
+      let hash = 0;
+      for (let i = 0; i < favSource.length; i++) {
+        hash = ((hash << 5) - hash + favSource.charCodeAt(i)) | 0;
+      }
+      const nextHref = `/api/favicon?v=${Math.abs(hash).toString(36)}`;
+      if (existingIcon) {
+        if (existingIcon.getAttribute('href') !== nextHref) {
+          existingIcon.setAttribute('href', nextHref);
+        }
+      } else {
+        const link = document.createElement('link');
+        link.rel = 'icon';
+        link.href = nextHref;
+        document.head.appendChild(link);
+      }
+    } else if (existingIcon) {
+      existingIcon.remove();
+    }
   } catch (e) {
-    // Graceful silent fallback
+    // Ignore DOM errors
   }
 }
 

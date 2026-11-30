@@ -12,14 +12,29 @@ export async function GET(req: NextRequest) {
     const DBManager = await getDB();
     const orders = DBManager.getRiderOrders((authResult.user as any).id);
     const totalAssigned = orders.length;
-    const deliveredOrders = orders.filter((o: any) => o.status === 'delivered' || o.status === 'ডেলিভার্ড');
-    const activeOrders = orders.filter((o: any) => o.status === 'shipped' || o.status === 'processing' || o.status === 'pending' || o.status === 'প্রসেসিং' || o.status === 'পেন্ডিং');
-    
+    const deliveredOrders = orders.filter((o: any) =>
+      o.status === 'delivered' || o.status === 'ডেলিভার্ড' || o.status === 'সম্পন্ন'
+    );
+    const activeOrders = orders.filter((o: any) =>
+      [
+        'shipped',
+        'processing',
+        'pending',
+        'প্রসেসিং',
+        'পেন্ডিং',
+        'পাঠানো হয়েছে',
+        'ডেলিভারিতে আছে',
+        'অন-ডেলিভারি',
+        'অন-ওয়ে'
+      ].includes(o.status)
+    );
+
     const totalDelivered = deliveredOrders.length;
     const totalActive = activeOrders.length;
-    
+
     const totalCashCollected = deliveredOrders.reduce((sum: number, o: any) => {
-      const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
+      const m = String(o.payment_method || '').toLowerCase();
+      const isCOD = !m || m === 'cod' || m.includes('cash') || m.includes('ক্যাশ');
       return isCOD ? sum + (Number(o.total_amount) || 0) : sum;
     }, 0);
     const totalDeliveredValue = deliveredOrders.reduce((sum: number, o: any) => sum + (Number(o.total_amount) || 0), 0);

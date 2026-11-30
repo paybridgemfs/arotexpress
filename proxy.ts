@@ -5,32 +5,52 @@ export function proxy(request: NextRequest) {
   const APP_URL = process.env.APP_URL;
   const { pathname } = request.nextUrl;
 
-  // Bypass security check for OAuth callbacks and Webhooks
-  if (pathname.startsWith('/api/gdrive/callback')) {
+  // Bypass origin check for OAuth callbacks, favicon, and public Drive image proxy
+  if (
+    pathname.startsWith('/api/gdrive/callback') ||
+    pathname.startsWith('/api/favicon') ||
+    pathname.startsWith('/api/gdrive/image/')
+  ) {
     return NextResponse.next();
   }
 
-  // Security check for /api routes when APP_URL is configured
+  // Security check for /api routes
   if (pathname.startsWith('/api')) {
     const origin = request.headers.get('origin');
     const referer = request.headers.get('referer');
-    const host = request.headers.get('host');
-    const forwardedHost = request.headers.get('x-forwarded-host');
+    const host = (request.headers.get('host') || '').toLowerCase();
+    const forwardedHost = (request.headers.get('x-forwarded-host') || '').split(',')[0].trim().toLowerCase();
     const secFetchSite = request.headers.get('sec-fetch-site');
 
     // Allow same-origin browser calls
-    if (secFetchSite === 'same-origin' || secFetchSite === 'same-site') {
+    if (secFetchSite === 'same-origin') {
       return NextResponse.next();
+    }
+
+    let appOriginHost = '';
+    if (APP_URL) {
+      try {
+        appOriginHost = new URL(APP_URL).host.toLowerCase();
+      } catch {}
     }
 
     const isAllowedUrl = (urlStr: string | null) => {
       if (!urlStr) return false;
-      if (APP_URL && urlStr.startsWith(APP_URL)) return true;
-      if (host && urlStr.includes(host)) return true;
-      if (forwardedHost && urlStr.includes(forwardedHost)) return true;
-      if (urlStr.includes('localhost') || urlStr.includes('127.0.0.1') || urlStr.includes('.run.app')) return true;
-      if (urlStr.includes('google.com') || urlStr.includes('accounts.google.com')) return true;
-      return false;
+      try {
+        const parsed = new URL(urlStr);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+        const parsedHost = parsed.host.toLowerCase();
+        const parsedHostname = parsed.hostname.toLowerCase();
+
+        if (appOriginHost && parsedHost === appOriginHost) return true;
+        if (host && parsedHost === host) return true;
+        if (forwardedHost && parsedHost === forwardedHost) return true;
+        if (parsedHostname === 'localhost' || parsedHostname === '127.0.0.1') return true;
+        if (parsedHostname.endsWith('.run.app')) return true;
+        return false;
+      } catch {
+        return false;
+      }
     };
 
     if (origin) {

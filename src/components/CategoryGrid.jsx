@@ -102,7 +102,7 @@ export default function CategoryGrid({
             </div>
 
             <div className="grid home-category-grid">
-              {groupCats.map((cat, cIdx) => {
+              {visibleCats.map((cat, cIdx) => {
                 const inCartCount = getCatCartCount(cat.id);
                 return (
                   <motion.button
@@ -113,8 +113,8 @@ export default function CategoryGrid({
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ duration: 0.2, delay: Math.min(cIdx * 0.015, 0.25) }}
-                    whileHover={{ y: -4, boxShadow: '0 8px 20px rgba(0, 108, 76, 0.12)' }}
-                    whileTap={{ scale: 0.97 }}
+                    whileHover={{ y: -2, boxShadow: '0 6px 16px rgba(17, 24, 39, 0.08)' }}
+                    whileTap={{ scale: 0.98 }}
                   >
                     {/* Category Image Wrap - Styled like Product View image */}
                     <div className="cat-image-wrap">
@@ -154,14 +154,15 @@ export default function CategoryGrid({
                   className="admin-btn secondary"
                   style={{
                     padding: '8px 18px',
-                    borderRadius: 'var(--radius-pill)',
+                    borderRadius: 'var(--radius-md)',
                     fontSize: '13px',
-                    fontWeight: 600,
+                    fontWeight: 700,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    background: '#ffffff',
-                    border: '1px solid var(--rule)'
+                    background: '#FFFFFF',
+                    color: 'var(--green)',
+                    border: '1px solid rgba(11, 110, 79, 0.25)'
                   }}
                 >
                   {isExpanded ? (

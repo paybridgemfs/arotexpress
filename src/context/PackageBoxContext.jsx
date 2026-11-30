@@ -44,16 +44,27 @@ export function PackageBoxProvider({ children }) {
           return null;
         })
         .then((data) => {
+          const localPkg = packageQuantitiesRef.current || {};
+          const hasLocal = Object.keys(localPkg).length > 0;
           if (data && data.packageCart && Object.keys(data.packageCart).length > 0) {
             // Merge server package cart with local package cart
-            setPackageQuantities((prev) => {
-              const merged = { ...prev, ...data.packageCart };
-              try {
-                localStorage.setItem('arot_package_box_quantities', JSON.stringify(merged));
-              } catch (e) {}
-              return merged;
-            });
-          } else if (packageQuantitiesRef.current && Object.keys(packageQuantitiesRef.current).length > 0) {
+            const merged = { ...localPkg, ...data.packageCart };
+            packageQuantitiesRef.current = merged;
+            setPackageQuantities(merged);
+            try {
+              localStorage.setItem('arot_package_box_quantities', JSON.stringify(merged));
+            } catch (e) {}
+            if (hasLocal) {
+              fetch('/api/package-cart', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ packageCart: merged })
+              }).catch(() => {});
+            }
+          } else if (hasLocal) {
             // Save local package cart to server
             fetch('/api/package-cart', {
               method: 'POST',
@@ -61,7 +72,7 @@ export function PackageBoxProvider({ children }) {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${token}`
               },
-              body: JSON.stringify({ packageCart: packageQuantitiesRef.current })
+              body: JSON.stringify({ packageCart: localPkg })
             }).catch(() => {});
           }
         })
@@ -105,14 +116,16 @@ export function PackageBoxProvider({ children }) {
 
   // 4. Update state, localStorage, and sync to DB
   const updatePackageState = useCallback((newQuantities) => {
-    setPackageQuantities(newQuantities);
+    const safeNext = newQuantities || {};
+    packageQuantitiesRef.current = safeNext;
+    setPackageQuantities(safeNext);
 
     try {
       if (typeof window !== 'undefined') {
-        if (!newQuantities || Object.keys(newQuantities).length === 0) {
+        if (Object.keys(safeNext).length === 0) {
           localStorage.removeItem('arot_package_box_quantities');
         } else {
-          localStorage.setItem('arot_package_box_quantities', JSON.stringify(newQuantities));
+          localStorage.setItem('arot_package_box_quantities', JSON.stringify(safeNext));
         }
       }
     } catch (e) {
@@ -126,7 +139,7 @@ export function PackageBoxProvider({ children }) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ packageCart: newQuantities || {} })
+        body: JSON.stringify({ packageCart: safeNext })
       }).catch(() => {});
     }
   }, [token]);
@@ -137,32 +150,28 @@ export function PackageBoxProvider({ children }) {
   }, [packageQuantities]);
 
   const increment = useCallback((id) => {
-    setPackageQuantities((prev) => {
-      const next = {
-        ...prev,
-        [id]: (prev[id] || 0) + 1
-      };
-      updatePackageState(next);
-      return next;
-    });
+    const prev = packageQuantitiesRef.current || {};
+    const next = {
+      ...prev,
+      [id]: (prev[id] || 0) + 1
+    };
+    updatePackageState(next);
   }, [updatePackageState]);
 
   const decrement = useCallback((id) => {
-    setPackageQuantities((prev) => {
-      const current = prev[id] || 0;
-      let next;
-      if (current <= 1) {
-        next = { ...prev };
-        delete next[id];
-      } else {
-        next = {
-          ...prev,
-          [id]: current - 1
-        };
-      }
-      updatePackageState(next);
-      return next;
-    });
+    const prev = packageQuantitiesRef.current || {};
+    const current = prev[id] || 0;
+    let next;
+    if (current <= 1) {
+      next = { ...prev };
+      delete next[id];
+    } else {
+      next = {
+        ...prev,
+        [id]: current - 1
+      };
+    }
+    updatePackageState(next);
   }, [updatePackageState]);
 
   const clearPackageBox = useCallback(() => {

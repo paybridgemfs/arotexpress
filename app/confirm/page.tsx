@@ -50,8 +50,9 @@ export default function ConfirmPage() {
   }, [lastOrder, setLastOrder, router]);
 
   useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
-    const title = activeOrder ? `অর্ডার নিশ্চিতকরণ — ${siteName}` : `অনুমোদিত নয় — ${siteName}`;
+    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '');
+    const base = activeOrder ? 'অর্ডার নিশ্চিতকরণ' : 'অনুমোদিত নয়';
+    const title = siteName ? `${base} — ${siteName}` : base;
     if (document.title !== title) {
       document.title = title;
     }

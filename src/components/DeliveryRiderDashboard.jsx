@@ -15,7 +15,35 @@ import {
   TrendingUp,
   ShieldCheck
 } from 'lucide-react';
-import { toBengaliNumber } from '../utils/bengali.js';
+import { toBengaliNumber, normalizeOrderStatus } from '../utils/bengali.js';
+
+function getBdDateStr(dateInput = new Date()) {
+  try {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d);
+  } catch {
+    return '';
+  }
+}
+
+function isCodPayment(method) {
+  const m = String(method || '').toLowerCase();
+  return !m || m.includes('cod') || m.includes('cash') || m.includes('ক্যাশ');
+}
+
+function parseItemsJson(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export default function DeliveryRiderDashboard({
   rider,
@@ -25,27 +53,26 @@ export default function DeliveryRiderDashboard({
   onOpenOrderModal,
   onQuickMarkDelivered
 }) {
-  const activeOrders = orders.filter(o => 
-    o.status !== 'delivered' && o.status !== 'ডেলিভার্ড' && o.status !== 'cancelled' && o.status !== 'বাতিল'
-  );
-  const deliveredOrders = orders.filter(o => 
-    o.status === 'delivered' || o.status === 'ডেলিভার্ড'
+  const activeOrders = orders.filter((o) => {
+    const norm = normalizeOrderStatus(o.status);
+    return norm !== 'delivered' && norm !== 'cancelled';
+  });
+  const deliveredOrders = orders.filter(
+    (o) => normalizeOrderStatus(o.status) === 'delivered'
   );
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayDelivered = deliveredOrders.filter(o => {
+  const todayStr = getBdDateStr();
+  const todayDelivered = deliveredOrders.filter((o) => {
     const d = o.delivered_at || o.created_at;
-    return d && d.startsWith(todayStr);
+    return d && getBdDateStr(d) === todayStr;
   });
 
   const totalCashCollected = deliveredOrders.reduce((sum, o) => {
-    const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
-    return isCOD ? sum + (Number(o.total_amount) || 0) : sum;
+    return isCodPayment(o.payment_method) ? sum + (Number(o.total_amount) || 0) : sum;
   }, 0);
 
   const pendingCashToCollect = activeOrders.reduce((sum, o) => {
-    const isCOD = !o.payment_method || o.payment_method.toLowerCase().includes('cash') || o.payment_method.includes('ক্যাশ');
-    return isCOD ? sum + (Number(o.total_amount) || 0) : sum;
+    return isCodPayment(o.payment_method) ? sum + (Number(o.total_amount) || 0) : sum;
   }, 0);
 
   return (
@@ -71,12 +98,18 @@ export default function DeliveryRiderDashboard({
               <span>ভেরিফায়েড ডেলিভারি রাইডার</span>
             </div>
             <h2 style={{ fontSize: '22px', fontWeight: 800, margin: '0 0 6px 0', letterSpacing: '-0.02em' }}>
-              স্বাগতম, {rider?.name || 'রাইডার'}!
+              {rider?.name ? `স্বাগতম, ${rider.name}!` : 'স্বাগতম!'}
             </h2>
             <p style={{ margin: 0, fontSize: '13.5px', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              <span><Bike size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> বাহন: <strong>{rider?.vehicle || 'মোটরসাইকেল'}</strong></span>
-              <span><MapPin size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> এলাকা: <strong>{rider?.area || 'ঢাকা'}</strong></span>
-              <span><PhoneCall size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> <strong>{rider?.phone}</strong></span>
+              {rider?.vehicle && (
+                <span><Bike size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> বাহন: <strong>{rider.vehicle}</strong></span>
+              )}
+              {rider?.area && (
+                <span><MapPin size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> এলাকা: <strong>{rider.area}</strong></span>
+              )}
+              {rider?.phone && (
+                <span><PhoneCall size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} /> <strong>{rider.phone}</strong></span>
+              )}
             </p>
           </div>
 
@@ -209,10 +242,11 @@ export default function DeliveryRiderDashboard({
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
             {activeOrders.slice(0, 6).map((order) => {
-              const isCOD = !order.payment_method || order.payment_method.toLowerCase().includes('cash') || order.payment_method.includes('ক্যাশ');
+              const isCOD = isCodPayment(order.payment_method);
+              const orderItems = parseItemsJson(order.items_json || order.items);
               return (
                 <div
-                  key={order.order_code ? `rider-dash-${order.order_code}` : `rider-dash-${order.is_package ? 'pkg' : 'reg'}-${order.id}`}
+                  key={`rider-dash-${order.is_package || order.is_package_order ? 'pkg' : 'reg'}-${order.id}`}
                   style={{
                     border: '1px solid var(--rule)',
                     borderRadius: '8px',
@@ -250,7 +284,7 @@ export default function DeliveryRiderDashboard({
                           alignItems: 'center'
                         }}
                       >
-                        {order.status === 'shipped' ? 'পথে রয়েছে' : 'ডেলিভারি বাকি'}
+                        {normalizeOrderStatus(order.status) === 'shipped' ? 'পথে রয়েছে' : 'ডেলিভারি বাকি'}
                       </span>
                     </div>
 
@@ -294,7 +328,7 @@ export default function DeliveryRiderDashboard({
 
                     {/* Items brief */}
                     <div style={{ fontSize: '12px', color: 'var(--muted)', background: 'var(--cream)', padding: '6px 8px', borderRadius: '4px', marginBottom: '8px' }}>
-                      <strong>পণ্য:</strong> {order.items_json?.map(i => `${i.brand} (${i.qty} ${i.unit || ''})`).join(', ') || 'পণ্য তালিকা'}
+                      <strong>পণ্য:</strong> {orderItems.length > 0 ? orderItems.map(i => `${i.product_name || i.brand || i.name || 'পণ্য'} (${toBengaliNumber(i.qty ?? i.quantity ?? 1)} ${i.unit || ''})`).join(', ') : 'পণ্য তালিকা'}
                     </div>
 
                     {/* Total & Payment */}

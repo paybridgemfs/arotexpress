@@ -1,13 +1,36 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ShieldCheck, ArrowLeft } from 'lucide-react';
+import { getDB } from '@/app/lib/db';
 
-export const metadata = {
-  title: 'প্রাইভেসি পলিসি (Privacy Policy) — আড়ৎ এক্সপ্রেস',
-  description: 'আড়ৎ এক্সপ্রেসের প্রাইভেসি পলিসি এবং তথ্য সুরক্ষা নীতিমালা।'
-};
+export const dynamic = 'force-dynamic';
 
-export default function PrivacyPage() {
+export async function generateMetadata(): Promise<Metadata> {
+  try {
+    const DBManager = await getDB();
+    const settings: any = DBManager.getSettings() || {};
+    const siteName = (settings.site_name || '').trim();
+    return {
+      title: siteName ? `প্রাইভেসি পলিসি (Privacy Policy) — ${siteName}` : 'প্রাইভেসি পলিসি (Privacy Policy)',
+      description: siteName ? `${siteName} — প্রাইভেসি পলিসি এবং তথ্য সুরক্ষা নীতিমালা।` : ''
+    };
+  } catch {
+    return { title: 'প্রাইভেসি পলিসি (Privacy Policy)', description: '' };
+  }
+}
+
+export default async function PrivacyPage() {
+  let siteName = '';
+  let supportEmail = '';
+  try {
+    const DBManager = await getDB();
+    const settings: any = DBManager.getSettings() || {};
+    const footerSettings: any = DBManager.getFooterSettings() || {};
+    siteName = (settings.site_name || '').trim();
+    supportEmail = (footerSettings?.brand_section?.email || settings.site_email || '').trim();
+  } catch {}
+
   return (
     <div style={{ maxWidth: '800px', margin: '40px auto', padding: '0 20px', minHeight: '70vh' }}>
       <Link
@@ -45,17 +68,13 @@ export default function PrivacyPage() {
           </h1>
         </div>
 
-        <p style={{ color: '#64748B', fontSize: '13.5px', marginBottom: '24px' }}>
-          সর্বশেষ আপডেট: ২৮ সেপ্টেম্বর, ২০২৬
-        </p>
-
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', color: '#334155', lineHeight: '1.7', fontSize: '15px' }}>
           <section>
             <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
               ১. তথ্য সংগ্রহ ও ব্যবহার
             </h2>
             <p>
-              <strong>আড়ৎ এক্সপ্রেস (Arot Express)</strong> গ্রাহকদের গোপনীয়তা ও তথ্য সুরক্ষাকে সর্বোচ্চ অগ্রাধিকার দেয়। আমাদের সাইটে অর্ডার প্রসেসিং, ডেলিভারি সম্পন্নকরণ এবং গ্রাহক সেবার জন্য প্রয়োজনীয় তথ্য (যেমন: নাম, ফোন নম্বর, ঠিকানা) সংগ্রহ করা হয়।
+              {siteName && <><strong>{siteName}</strong> </>}গ্রাহকদের গোপনীয়তা ও তথ্য সুরক্ষাকে সর্বোচ্চ অগ্রাধিকার দেয়। আমাদের সাইটে অর্ডার প্রসেসিং, ডেলিভারি সম্পন্নকরণ এবং গ্রাহক সেবার জন্য প্রয়োজনীয় তথ্য (যেমন: নাম, ফোন নম্বর, ঠিকানা) সংগ্রহ করা হয়।
             </p>
           </section>
 
@@ -77,14 +96,16 @@ export default function PrivacyPage() {
             </p>
           </section>
 
-          <section>
-            <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
-              ৪. যোগাযোগ
-            </h2>
-            <p>
-              পলিসি সংক্রান্ত যেকোনো তথ্য বা প্রশ্নের জন্য আমাদের সাপোর্ট সেন্টারে যোগাযোগ করুন: <strong>support@arotexpress.com</strong>
-            </p>
-          </section>
+          {supportEmail && (
+            <section>
+              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0F172A', marginBottom: '8px' }}>
+                ৪. যোগাযোগ
+              </h2>
+              <p>
+                পলিসি সংক্রান্ত যেকোনো তথ্য বা প্রশ্নের জন্য আমাদের সাপোর্ট সেন্টারে যোগাযোগ করুন: <strong>{supportEmail}</strong>
+              </p>
+            </section>
+          )}
         </div>
       </div>
     </div>

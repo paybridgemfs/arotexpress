@@ -356,6 +356,21 @@ export function AuthProvider({ children }) {
 
   const adminLogout = () => {
     try {
+      const activeToken =
+        adminToken ||
+        (typeof window !== 'undefined'
+          ? localStorage.getItem('arot_admin_token') || sessionStorage.getItem('arot_admin_token')
+          : null);
+      if (activeToken) {
+        fetch('/api/admin/sessions', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${activeToken}`
+          },
+          body: JSON.stringify({ current: true })
+        }).catch(() => {});
+      }
       if (typeof window !== 'undefined') {
         localStorage.removeItem('arot_admin_token');
         localStorage.removeItem('arot_admin_user');

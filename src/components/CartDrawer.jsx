@@ -76,22 +76,15 @@ export default function CartDrawer({ onCheckout }) {
 
             <motion.button
               id="close-cart"
-              whileHover={{ scale: 1.1, rotate: 90 }}
-              whileTap={{ scale: 0.9 }}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
               transition={{ duration: 0.15 }}
               onClick={() => setIsCartOpen(false)}
               aria-label="কার্ট বন্ধ করুন"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                background: 'var(--md-surface-container-high)',
-                border: 'none',
-                color: 'var(--ink)',
-                cursor: 'pointer'
+                justifyContent: 'center'
               }}
             >
               <X size={18} />
@@ -158,9 +151,9 @@ export default function CartDrawer({ onCheckout }) {
                         <span>{toBengaliNumber(it.qty)}</span>
                         <motion.button
                           aria-label="বাড়ান"
-                          whileTap={it.qty < (it.stock ?? 100) ? { scale: 0.85 } : {}}
+                          whileTap={it.qty < (it.stock ?? 0) ? { scale: 0.85 } : {}}
                           onClick={() => {
-                            if (it.qty < (it.stock ?? 100)) {
+                            if (it.qty < (it.stock ?? 0)) {
                               changeQty(key, 1);
                             }
                           }}
@@ -168,10 +161,10 @@ export default function CartDrawer({ onCheckout }) {
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            opacity: it.qty >= (it.stock ?? 100) ? 0.3 : 1,
-                            cursor: it.qty >= (it.stock ?? 100) ? 'not-allowed' : 'pointer'
+                            opacity: it.qty >= (it.stock ?? 0) ? 0.3 : 1,
+                            cursor: it.qty >= (it.stock ?? 0) ? 'not-allowed' : 'pointer'
                           }}
-                          disabled={it.qty >= (it.stock ?? 100)}
+                          disabled={it.qty >= (it.stock ?? 0)}
                         >
                           <Plus size={12} />
                         </motion.button>
@@ -235,7 +228,7 @@ export default function CartDrawer({ onCheckout }) {
 
               <motion.button
                 className="checkout-btn"
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => {
                   setIsCartOpen(false);
@@ -244,17 +237,6 @@ export default function CartDrawer({ onCheckout }) {
                     localStorage.removeItem('arot_active_package_order');
                   } catch (e) {}
                   onCheckout();
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  fontSize: '14.5px',
-                  fontWeight: 700
                 }}
               >
                 <span>চেকআউট করুন</span> <ArrowRight size={16} />
@@ -270,9 +252,9 @@ export default function CartDrawer({ onCheckout }) {
                   width: '100%',
                   marginTop: '8px',
                   padding: '9px 12px',
-                  background: 'var(--md-surface-container-high)',
-                  border: 'none',
-                  borderRadius: '10px',
+                  background: '#F4F7F5',
+                  border: '1px solid var(--rule)',
+                  borderRadius: 'var(--radius-md)',
                   fontSize: '13px',
                   fontWeight: 600,
                   color: 'var(--ink)',

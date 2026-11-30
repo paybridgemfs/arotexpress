@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   User,
   KeyRound,
@@ -21,9 +21,15 @@ export default function DeliveryRiderProfile({
 }) {
   // Profile edit form
   const [name, setName] = useState(rider?.name || '');
-  const [vehicle, setVehicle] = useState(rider?.vehicle || 'মোটরসাইকেল');
+  const [vehicle, setVehicle] = useState(rider?.vehicle || '');
   const [address, setAddress] = useState(rider?.address || '');
   const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    setName(rider?.name || '');
+    setVehicle(rider?.vehicle || '');
+    setAddress(rider?.address || '');
+  }, [rider?.id, rider?.name, rider?.vehicle, rider?.address]);
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -210,7 +216,7 @@ export default function DeliveryRiderProfile({
             </label>
             <input
               type="password"
-              placeholder="বর্তমান পাসওয়ার্ড লিখুন (ডিফল্ট: 123456)"
+              placeholder="আপনার বর্তমান পাসওয়ার্ড লিখুন"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required

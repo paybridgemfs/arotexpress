@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB } from '@/app/lib/db';
-import { authenticateToken } from '@/app/lib/auth';
+import { authenticateToken, getJwtSecret } from '@/app/lib/auth';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'arot_express_secret_key_2026';
 
 export async function PUT(req: NextRequest) {
   const authResult = await authenticateToken(req);
@@ -63,11 +61,20 @@ export async function PUT(req: NextRequest) {
       }
 
       const token = jwt.sign(
-        { id: updated.id, username: updated.username, role: 'admin', name: updated.name },
-        JWT_SECRET,
+        {
+          id: updated.id,
+          username: updated.username,
+          role: 'admin',
+          name: updated.name,
+          session_token: userPayload.session_token
+        },
+        getJwtSecret(),
         { expiresIn: '7d' }
       );
-      return NextResponse.json({ user: { ...updated, phone: updated.username }, token });
+      return NextResponse.json({
+        user: { ...updated, phone: updated.username, session_token: userPayload.session_token },
+        token
+      });
     } else {
       const currentUser = DBManager.data.users.find(u => u.id === userPayload.id);
       if (!currentUser) return NextResponse.json({ error: 'ইউজার পাওয়া যায়নি' }, { status: 404 });
@@ -97,7 +104,7 @@ export async function PUT(req: NextRequest) {
 
       const token = jwt.sign(
         { id: updated!.id, phone: updated!.phone, role: 'user', name: updated!.name, avatar: updated!.avatar },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: '7d' }
       );
       return NextResponse.json({ user: updated, token });

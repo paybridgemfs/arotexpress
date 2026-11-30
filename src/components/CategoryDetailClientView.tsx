@@ -32,14 +32,15 @@ export default function CategoryDetailClientView({ categoryIdParam }: { category
 
   // Synchronize category document title immediately
   React.useEffect(() => {
-    const siteName = (settings && settings.site_name ? settings.site_name.trim() : '') || 'আড়ৎ এক্সপ্রেস (Arot Express)';
+    const siteName = settings && settings.site_name ? settings.site_name.trim() : '';
     if (selectedCategory) {
       const enSuffix = selectedCategory.en ? ` (${selectedCategory.en})` : '';
-      const title = `${selectedCategory.bn}${enSuffix} — ${siteName}`;
+      const base = `${selectedCategory.bn}${enSuffix}`;
+      const title = siteName ? `${base} — ${siteName}` : base;
       if (document.title !== title) {
         document.title = title;
       }
-    } else {
+    } else if (siteName) {
       const title = `ক্যাটাগরি বিস্তারিত — ${siteName}`;
       if (document.title !== title) {
         document.title = title;

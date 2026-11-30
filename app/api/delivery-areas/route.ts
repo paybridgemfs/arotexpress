@@ -6,7 +6,7 @@ export async function GET() {
   const DBManager = await getDB();
   return NextResponse.json({
     areas: DBManager.getDeliveryAreas(),
-    default_delivery_fee: DBManager.getSettings().default_delivery_fee || 60
+    default_delivery_fee: Number(DBManager.getSettings().default_delivery_fee) || 0
   });
 }
 
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'এলাকার নাম আবশ্যক' }, { status: 400 });
   }
 
-  const newArea = DBManager.addDeliveryArea({
+  const newArea = await DBManager.addDeliveryArea({
     name: name.trim(),
     charge: charge !== undefined && charge !== '' ? Number(charge) : undefined,
     is_active: is_active !== undefined ? is_active : true
